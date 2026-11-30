@@ -11,7 +11,8 @@ import {
 import type { Locale } from "@/lib/locale";
 
 export type RegisterResult =
-  | { ok: true }
+  | { ok: true; emailSent: true }
+  | { ok: true; emailSent: false; notice: AuthFieldError }
   | { ok: false; error: AuthFieldError };
 
 function adminClient() {
@@ -68,6 +69,14 @@ export async function registerAccount(input: {
     type: "signup",
     email,
   });
-  if (resendError) return { ok: false, error: mapSupabaseAuthError(resendError, "unavailable") };
-  return { ok: true };
+  // The account and profile are already committed. A failed send must still
+  // open the code step, which can request another code.
+  if (resendError) {
+    return {
+      ok: true,
+      emailSent: false,
+      notice: mapSupabaseAuthError(resendError, "recovery_failed"),
+    };
+  }
+  return { ok: true, emailSent: true };
 }

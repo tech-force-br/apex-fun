@@ -32,6 +32,7 @@ export function AuthCard() {
   const [step, setStep] = useState<AuthStep>("signup");
   const [code, setCode] = useState("");
   const [codeSent, setCodeSent] = useState(false);
+  const [emailSent, setEmailSent] = useState(true);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -47,11 +48,12 @@ export function AuthCard() {
     setCodeSent(false);
   }
 
-  function showCodeStep() {
+  function showCodeStep(sent = true) {
     setStep("confirm");
     setPassword("");
     setConfirmPassword("");
     setCode("");
+    setEmailSent(sent);
     clearStatus();
   }
 
@@ -109,6 +111,7 @@ export function AuthCard() {
       setError(mapSupabaseAuthError(resendError, "recovery_failed"));
       return;
     }
+    setEmailSent(true);
     setCodeSent(true);
   }
 
@@ -153,7 +156,10 @@ export function AuthCard() {
             language: locale,
           });
           if (!created.ok) setError(created.error);
-          else showCodeStep();
+          else {
+            showCodeStep(created.emailSent);
+            if (!created.emailSent) setError(created.notice);
+          }
         }
       }
     } finally {
@@ -189,7 +195,10 @@ export function AuthCard() {
 
       {step === "confirm" ? (
         <p className="mt-3 text-sm text-muted">
-          {copy.confirmIntro.replace("{email}", normalizeEmail(email))}
+          {(emailSent ? copy.confirmIntro : copy.confirmNeedCode).replace(
+            "{email}",
+            normalizeEmail(email),
+          )}
         </p>
       ) : step === "forgot" ? (
         <p className="mt-3 text-sm text-muted">{copy.forgotIntro}</p>

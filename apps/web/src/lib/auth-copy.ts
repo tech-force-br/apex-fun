@@ -30,6 +30,7 @@ export const authCopy: Record<
     linkExpired: string;
     confirmTitle: string;
     confirmIntro: string;
+    confirmNeedCode: string;
     code: string;
     submitCode: string;
     resendCode: string;
@@ -66,6 +67,7 @@ export const authCopy: Record<
       "That link has expired or is not valid. Enter your email and we will send a new one.",
     confirmTitle: "Check your email",
     confirmIntro: "We sent a 6-digit code to {email}. Enter it to confirm your email and sign in.",
+    confirmNeedCode: "Your account is ready. Send a code to {email}, then enter it here.",
     code: "Code",
     submitCode: "Confirm email",
     resendCode: "Send a new code",
@@ -122,6 +124,7 @@ export const authCopy: Record<
     confirmTitle: "Confira seu e-mail",
     confirmIntro:
       "Enviamos um código de 6 dígitos para {email}. Digite-o para confirmar o e-mail e entrar.",
+    confirmNeedCode: "Sua conta está pronta. Envie um código para {email} e digite-o aqui.",
     code: "Código",
     submitCode: "Confirmar e-mail",
     resendCode: "Enviar outro código",
