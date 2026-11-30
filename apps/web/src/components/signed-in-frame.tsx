@@ -12,11 +12,11 @@ import { chromeCopy } from "@/lib/locale";
 export function SignedInFrame({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { locale } = useLocale();
-  const { ready, session } = useMockAuth();
+  const { ready, session, recoveryHold } = useMockAuth();
 
   useEffect(() => {
-    if (ready && !session) router.replace("/");
-  }, [ready, session, router]);
+    if (ready && !session && !recoveryHold) router.replace("/");
+  }, [ready, session, recoveryHold, router]);
 
   if (!ready || !session) {
     return (

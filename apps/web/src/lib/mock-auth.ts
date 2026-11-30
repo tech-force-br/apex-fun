@@ -1,18 +1,17 @@
 import type { Locale } from "@/lib/locale";
 
-export type AuthMode = "signin" | "signup";
-export type AuthProvider = "password" | "google";
-export type MockAuthError =
-  | "missing_email"
-  | "invalid_email"
-  | "missing_password";
-
 export type MockSession = {
   email: string;
   language: Locale;
-  provider: AuthProvider;
+  provider: "password";
   /** Site owner. Missing on older saved sessions, which still count as the owner. */
   isAdmin?: boolean;
+};
+
+export type AuthState = {
+  session: MockSession | null;
+  /** Reset-link token. The study map stays closed until a normal sign-in replaces it. */
+  recoveryHold: boolean;
 };
 
 /** Student locks apply only when this is explicitly false. */
@@ -20,25 +19,6 @@ export function sessionIsAdmin(session: MockSession | null) {
   return session !== null && session.isAdmin !== false;
 }
 
-export type MockAuthResult =
-  | { ok: true; session: MockSession }
-  | { ok: false; error: MockAuthError };
-
-type PasswordInput = {
-  provider: "password";
-  email: string;
-  password: string;
-  language: Locale;
-};
-
-type GoogleInput = {
-  provider: "google";
-  language: Locale;
-};
-
-export type MockAuthInput = PasswordInput | GoogleInput;
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SESSION_STORAGE_KEY = "apexfun.mock-session";
 export const MOCK_SESSION_COOKIE = "apexfun.mock-session";
 
@@ -84,34 +64,19 @@ function isMockSession(value: unknown): value is MockSession {
     typeof session.email === "string" &&
     session.email.length > 0 &&
     isLocale(session.language) &&
-    (session.provider === "password" || session.provider === "google") &&
+    session.provider === "password" &&
     (session.isAdmin === undefined || typeof session.isAdmin === "boolean")
   );
-}
-
-export function readStoredSession(): MockSession | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.localStorage.getItem(SESSION_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed: unknown = JSON.parse(raw);
-    return isMockSession(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
 }
 
 export function writeStoredSession(session: MockSession | null) {
   if (typeof window === "undefined") return;
   syncSessionCookie(session);
-  if (!session) {
-    window.localStorage.removeItem(SESSION_STORAGE_KEY);
-    return;
-  }
-  window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+  window.localStorage.removeItem(SESSION_STORAGE_KEY);
 }
 
-let memorySession: MockSession | null | undefined;
+const EMPTY_AUTH: AuthState = { session: null, recoveryHold: false };
+let authState: AuthState = EMPTY_AUTH;
 const sessionListeners = new Set<() => void>();
 
 function notifySessionListeners() {
@@ -125,62 +90,29 @@ export function subscribeMockSession(onStoreChange: () => void) {
   };
 }
 
+export function getAuthStateSnapshot(): AuthState {
+  return authState;
+}
+
+export function getAuthStateServerSnapshot(): AuthState {
+  return EMPTY_AUTH;
+}
+
 export function getMockSessionSnapshot(): MockSession | null {
-  if (memorySession === undefined) {
-    memorySession = readStoredSession();
-  }
-  return memorySession;
+  return authState.session;
 }
 
 export function getMockSessionServerSnapshot(): MockSession | null {
   return null;
 }
 
-export function setMockSession(session: MockSession | null) {
-  memorySession = session;
-  writeStoredSession(session);
+export function setAuthState(next: AuthState) {
+  if (authState.session === next.session && authState.recoveryHold === next.recoveryHold) return;
+  authState = next;
+  writeStoredSession(next.session);
   notifySessionListeners();
 }
 
-function wait(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-export async function mockAuthenticate(
-  input: MockAuthInput,
-): Promise<MockAuthResult> {
-  if (input.provider === "google") {
-    await wait(650);
-    return {
-      ok: true,
-      session: {
-        email: "google@mock.apexfun",
-        language: input.language,
-        provider: "google",
-        isAdmin: true,
-      },
-    };
-  }
-
-  const email = input.email.trim();
-  if (!email) {
-    return { ok: false, error: "missing_email" };
-  }
-  if (!EMAIL_PATTERN.test(email)) {
-    return { ok: false, error: "invalid_email" };
-  }
-  if (!input.password) {
-    return { ok: false, error: "missing_password" };
-  }
-
-  await wait(650);
-  return {
-    ok: true,
-    session: {
-      email,
-      language: input.language,
-      provider: "password",
-      isAdmin: true,
-    },
-  };
+export function setMockSession(session: MockSession | null) {
+  setAuthState({ session, recoveryHold: false });
 }

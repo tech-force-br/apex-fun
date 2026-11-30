@@ -14,7 +14,7 @@ Teach Apex fundamentals with little theory and many small, checked exercises.
 
 ## v1 ships
 
-- Accounts: email/password and Google
+- Accounts: email and password
 - English and Brazilian Portuguese
 - The **Variables** module only (theory and exercises; the owner sets how many cards)
 - A map that shows later modules as locked, with a lock icon

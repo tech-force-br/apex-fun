@@ -13,15 +13,15 @@ import { chromeCopy } from "@/lib/locale";
 export function HomeView() {
   const router = useRouter();
   const { locale } = useLocale();
-  const { session } = useMockAuth();
+  const { ready, session, recoveryHold } = useMockAuth();
   const chrome = chromeCopy[locale];
   const copy = homeCopy[locale];
 
   useEffect(() => {
-    if (session) router.replace("/study");
-  }, [session, router]);
+    if (ready && session) router.replace("/study");
+  }, [ready, session, router]);
 
-  if (session) {
+  if (!ready || session || recoveryHold) {
     return (
       <main
         className="relative flex flex-1 items-center justify-center px-6 py-12"

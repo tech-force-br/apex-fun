@@ -1,81 +1,183 @@
 "use client";
 
 import { useId, useState, type FormEvent } from "react";
-import { authCopy } from "@/lib/auth-copy";
-import {
-  mockAuthenticate,
-  type AuthMode,
-  type MockAuthError,
-} from "@/lib/mock-auth";
+import { PasswordField } from "@/components/password-field";
 import { SegmentedControl } from "@/components/segmented-control";
 import { useLocale } from "@/components/locale-provider";
-import { useMockAuth } from "@/components/mock-auth-provider";
-
-function GoogleMark() {
-  return (
-    <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden>
-      <path
-        fill="#4285F4"
-        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-      />
-      <path
-        fill="#34A853"
-        d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-      />
-      <path
-        fill="#FBBC05"
-        d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-      />
-      <path
-        fill="#EA4335"
-        d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-      />
-    </svg>
-  );
-}
+import { registerAccount } from "@/lib/auth-actions";
+import { authCopy } from "@/lib/auth-copy";
+import {
+  accountFieldError,
+  emailFieldError,
+  mapSupabaseAuthError,
+  normalizeEmail,
+  type AuthFieldError,
+} from "@/lib/auth-password";
+import { sendRecoveryEmail } from "@/lib/auth-recovery";
+import { createClient } from "@/lib/supabase/client";
 
 const fieldClassName =
   "mt-1.5 w-full rounded-md border border-line bg-white px-3 py-2.5 text-ink outline-none placeholder:text-muted/80 focus:border-accent focus:ring-2 focus:ring-accent/30";
 
+type AuthStep = "signup" | "signin" | "forgot" | "confirm";
+
 export function AuthCard() {
   const { locale } = useLocale();
-  const { signIn } = useMockAuth();
   const copy = authCopy[locale];
+  const nameId = useId();
   const emailId = useId();
   const passwordId = useId();
-  const [mode, setMode] = useState<AuthMode>("signup");
+  const confirmId = useId();
+  const codeId = useId();
+  const [step, setStep] = useState<AuthStep>("signup");
+  const [code, setCode] = useState("");
+  const [codeSent, setCodeSent] = useState(false);
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<MockAuthError | null>(null);
+  const [error, setError] = useState<AuthFieldError | null>(null);
+  const [resetSent, setResetSent] = useState(false);
 
-  async function runAuth(
-    input: { provider: "password" } | { provider: "google" },
-  ) {
-    setPending(true);
+  function clearStatus() {
     setError(null);
-    const result = await mockAuthenticate(
-      input.provider === "google"
-        ? { provider: "google", language: locale }
-        : {
-            provider: "password",
-            email,
-            password,
-            language: locale,
-          },
-    );
+    setResetSent(false);
+    setCodeSent(false);
+  }
+
+  function showCodeStep() {
+    setStep("confirm");
+    setPassword("");
+    setConfirmPassword("");
+    setCode("");
+    clearStatus();
+  }
+
+  async function signInWithPassword() {
+    const emailError = emailFieldError(email);
+    if (emailError) {
+      setError(emailError);
+      return;
+    }
+    if (!password) {
+      setError("missing_password");
+      return;
+    }
+
+    const supabase = createClient();
+    const { error: signInError } = await supabase.auth.signInWithPassword({
+      email: normalizeEmail(email),
+      password,
+    });
+    if (signInError) {
+      const mapped = mapSupabaseAuthError(signInError, "wrong_sign_in");
+      if (mapped === "email_not_confirmed") {
+        showCodeStep();
+        return;
+      }
+      setError(mapped);
+    }
+  }
+
+  async function confirmEmailCode() {
+    const token = code.replace(/\D/g, "");
+    if (token.length !== 6) {
+      setError("invalid_code");
+      return;
+    }
+    const supabase = createClient();
+    const { error: verifyError } = await supabase.auth.verifyOtp({
+      email: normalizeEmail(email),
+      token,
+      type: "signup",
+    });
+    if (verifyError) setError(mapSupabaseAuthError(verifyError, "invalid_code"));
+  }
+
+  async function resendSignupCode() {
+    setPending(true);
+    clearStatus();
+    const supabase = createClient();
+    const { error: resendError } = await supabase.auth.resend({
+      type: "signup",
+      email: normalizeEmail(email),
+    });
+    setPending(false);
+    if (resendError) {
+      setError(mapSupabaseAuthError(resendError, "recovery_failed"));
+      return;
+    }
+    setCodeSent(true);
+  }
+
+  async function sendReset() {
+    const result = await sendRecoveryEmail(email, window.location.origin);
     if (!result.ok) {
-      setPending(false);
       setError(result.error);
       return;
     }
-    signIn(result.session);
+    setResetSent(true);
   }
 
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void runAuth({ provider: "password" });
+    setPending(true);
+    clearStatus();
+
+    try {
+      if (step === "confirm") {
+        await confirmEmailCode();
+      } else if (step === "forgot") {
+        await sendReset();
+      } else if (step === "signin") {
+        await signInWithPassword();
+      } else {
+        const fieldError = accountFieldError({
+          name,
+          email,
+          password,
+          confirmPassword,
+          language: locale,
+          requireName: true,
+        });
+        if (fieldError) {
+          setError(fieldError);
+        } else {
+          const created = await registerAccount({
+            name,
+            email,
+            password,
+            confirmPassword,
+            language: locale,
+          });
+          if (!created.ok) setError(created.error);
+          else showCodeStep();
+        }
+      }
+    } finally {
+      setPending(false);
+    }
   }
+
+  const title =
+    step === "confirm"
+      ? copy.confirmTitle
+      : step === "forgot"
+        ? copy.forgotPassword
+        : step === "signin"
+          ? copy.signIn
+          : copy.signUp;
+
+  const submitLabel =
+    step === "confirm"
+      ? copy.submitCode
+      : step === "forgot"
+        ? copy.sendReset
+        : step === "signup"
+          ? copy.submitSignUp
+          : copy.submitSignIn;
 
   return (
     <section
@@ -83,57 +185,143 @@ export function AuthCard() {
       aria-busy={pending}
       className="relative z-10 w-full max-w-md scroll-mt-24 rounded-lg border border-line bg-white p-6 sm:p-8"
     >
-      <h2 className="text-2xl font-bold tracking-tight text-ink">
-        {mode === "signin" ? copy.signIn : copy.signUp}
-      </h2>
+      <h2 className="text-2xl font-bold tracking-tight text-ink">{title}</h2>
 
-      <SegmentedControl
-        className="mt-6"
-        aria-label={copy.accountTabs}
-        disabled={pending}
-        value={mode}
-        onChange={(next) => {
-          setMode(next);
-          setError(null);
-        }}
-        options={[
-          { value: "signup" as const, label: copy.signUp },
-          { value: "signin" as const, label: copy.signIn },
-        ]}
-      />
+      {step === "confirm" ? (
+        <p className="mt-3 text-sm text-muted">
+          {copy.confirmIntro.replace("{email}", normalizeEmail(email))}
+        </p>
+      ) : step === "forgot" ? (
+        <p className="mt-3 text-sm text-muted">{copy.forgotIntro}</p>
+      ) : (
+        <SegmentedControl
+          className="mt-6"
+          aria-label={copy.accountTabs}
+          disabled={pending}
+          value={step}
+          onChange={(next) => {
+            setStep(next);
+            clearStatus();
+          }}
+          options={[
+            { value: "signup" as const, label: copy.signUp },
+            { value: "signin" as const, label: copy.signIn },
+          ]}
+        />
+      )}
 
       <form className="mt-6 space-y-4" onSubmit={onSubmit} noValidate>
-        <label className="block text-sm text-muted" htmlFor={emailId}>
-          {copy.email}
-          <input
-            id={emailId}
-            name="email"
-            type="email"
-            autoComplete="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            placeholder={copy.emailPlaceholder}
-            className={fieldClassName}
-          />
-        </label>
-        <label className="block text-sm text-muted" htmlFor={passwordId}>
-          {copy.password}
-          <input
-            id={passwordId}
-            name="password"
-            type="password"
-            autoComplete={
-              mode === "signup" ? "new-password" : "current-password"
-            }
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            className={fieldClassName}
-          />
-        </label>
+        {step === "confirm" ? (
+          <label className="block text-sm text-muted" htmlFor={codeId}>
+            {copy.code}
+            <input
+              id={codeId}
+              name="code"
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              value={code}
+              onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+              className={fieldClassName}
+            />
+          </label>
+        ) : null}
 
-        {error ? (
+        {step === "signup" ? (
+          <label className="block text-sm text-muted" htmlFor={nameId}>
+            {copy.name}
+            <input
+              id={nameId}
+              name="name"
+              type="text"
+              autoComplete="name"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              className={fieldClassName}
+            />
+          </label>
+        ) : null}
+
+        {step !== "confirm" ? (
+          <label className="block text-sm text-muted" htmlFor={emailId}>
+            {copy.email}
+            <input
+              id={emailId}
+              name="email"
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder={copy.emailPlaceholder}
+              className={fieldClassName}
+            />
+          </label>
+        ) : null}
+
+        {step === "signup" || step === "signin" ? (
+          <PasswordField
+            id={passwordId}
+            label={copy.password}
+            name="password"
+            autoComplete={step === "signup" ? "new-password" : "current-password"}
+            value={password}
+            onChange={setPassword}
+            visible={showPassword}
+            onVisibleChange={setShowPassword}
+            showLabel={copy.showPassword}
+            hideLabel={copy.hidePassword}
+            hint={step === "signup" ? copy.passwordHint : undefined}
+          />
+        ) : null}
+
+        {step === "signup" ? (
+          <PasswordField
+            id={confirmId}
+            label={copy.confirmPassword}
+            name="confirmPassword"
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={setConfirmPassword}
+            visible={showPassword}
+            onVisibleChange={setShowPassword}
+            showLabel={copy.showPassword}
+            hideLabel={copy.hidePassword}
+          />
+        ) : null}
+
+        {error === "email_taken" ? (
+          <div role="alert" className="space-y-3">
+            <p className="text-sm font-bold text-[#ba0517]">{copy.emailTaken}</p>
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => {
+                setStep("forgot");
+                setPending(true);
+                clearStatus();
+                void sendReset().finally(() => setPending(false));
+              }}
+              className="w-full cursor-pointer rounded-md border border-line bg-white px-3 py-2.5 font-bold text-ink hover:bg-space focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
+            >
+              {copy.sendRecovery}
+            </button>
+          </div>
+        ) : error ? (
           <p className="text-sm font-bold text-[#ba0517]" role="alert">
             {copy.errors[error]}
+          </p>
+        ) : null}
+
+        {resetSent ? (
+          <p className="text-sm text-ink" role="status">
+            {copy.resetSent}
+          </p>
+        ) : null}
+
+        {codeSent ? (
+          <p className="text-sm text-ink" role="status">
+            {copy.codeSent}
           </p>
         ) : null}
 
@@ -142,25 +330,57 @@ export function AuthCard() {
           disabled={pending}
           className="w-full cursor-pointer rounded-md bg-accent px-3 py-2.5 font-bold text-white hover:bg-[#014486] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
         >
-          {mode === "signup" ? copy.submitSignUp : copy.submitSignIn}
+          {submitLabel}
         </button>
       </form>
 
-      <div className="my-5 flex items-center gap-3 text-xs font-bold tracking-wide text-muted uppercase">
-        <span className="h-px flex-1 bg-line" />
-        {copy.or}
-        <span className="h-px flex-1 bg-line" />
-      </div>
+      {step === "confirm" ? (
+        <div className="mt-4 flex flex-col items-start gap-3">
+          <button
+            type="button"
+            disabled={pending}
+            className="cursor-pointer text-sm font-bold text-accent-deep hover:text-accent disabled:opacity-60"
+            onClick={() => void resendSignupCode()}
+          >
+            {copy.resendCode}
+          </button>
+          <button
+            type="button"
+            className="cursor-pointer text-sm font-bold text-accent-deep hover:text-accent"
+            onClick={() => {
+              setStep("signup");
+              clearStatus();
+            }}
+          >
+            {copy.differentEmail}
+          </button>
+        </div>
+      ) : null}
 
-      <button
-        type="button"
-        disabled={pending}
-        onClick={() => void runAuth({ provider: "google" })}
-        className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-md border border-line bg-white px-3 py-2.5 font-bold text-ink hover:bg-space focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
-      >
-        <GoogleMark />
-        {copy.google}
-      </button>
+      {step === "forgot" ? (
+        <button
+          type="button"
+          className="mt-4 cursor-pointer text-sm font-bold text-accent-deep hover:text-accent"
+          onClick={() => {
+            setStep("signin");
+            clearStatus();
+          }}
+        >
+          {copy.backToSignIn}
+        </button>
+      ) : null}
+      {step === "signin" ? (
+        <button
+          type="button"
+          className="mt-4 cursor-pointer text-sm font-bold text-accent-deep hover:text-accent"
+          onClick={() => {
+            setStep("forgot");
+            clearStatus();
+          }}
+        >
+          {copy.forgotPassword}
+        </button>
+      ) : null}
     </section>
   );
 }

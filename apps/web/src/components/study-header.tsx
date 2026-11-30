@@ -46,8 +46,8 @@ export function StudyHeader() {
 
   if (!session) return null;
 
-  function onSignOut() {
-    signOut();
+  async function onSignOut() {
+    await signOut();
     router.replace("/");
   }
 

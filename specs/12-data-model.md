@@ -12,7 +12,7 @@ Supabase Auth owns login. The app does not add a `students` table or an `admins`
 
 One account is one `auth.users` row and one `public.profiles` row. A student and the owner are the same kind of account. `is_admin` is true only for the owner. The student-view switch in [08-content-admin.md](08-content-admin.md) is UI state on that account. It is not a second row and not a second role.
 
-Email/password and Google are two sign-in methods on that account. The same verified email stays one user, so progress stays on one profile. The JWT `role` claim stays `authenticated`. That claim means the person is logged in. Admin is `profiles.is_admin`.
+Email and password are the sign-in method. The same verified email stays one user, so progress stays on one profile. The JWT `role` claim stays `authenticated`. That claim means the person is logged in. Admin is `profiles.is_admin`.
 
 `public.profiles` is the only login table the app adds. Supabase does not create it.
 
@@ -27,9 +27,13 @@ Email/password and Google are two sign-in methods on that account. The same veri
 
 Local and production share one Supabase project. This column is how a dashboard tells those accounts apart. `exercise_progress` has no environment column. A progress row belongs to the user, so it follows `profiles.environment`. Content tables have no environment column. Curriculum is shared.
 
-Signup collects `en` or `pt-BR`. A trigger on insert into `auth.users` inserts the profile with `is_admin = false`, that language, and `environment`. The server puts `language` and `environment` in user metadata for this insert. Later language changes are written on `profiles` and are not overwritten from metadata. Later metadata does not change `environment`. The learner does not reach the study map without a language on the profile. Signup fails when `environment` is missing or is anything other than `local` or `production`.
+Signup collects `en` or `pt-BR`. A trigger on insert into `auth.users` inserts the profile with `is_admin = false`, that language, and `environment`. The server action creates the user with the service-role key. It puts `language` in user metadata and `environment` in app metadata. The trigger reads `environment` from app metadata only. Later language changes are written on `profiles` and are not overwritten from metadata. Later metadata does not change `environment`. The learner does not reach the study map without a language on the profile. Signup fails when `environment` is missing or is anything other than `local` or `production`.
 
-The browser cannot set `is_admin` or `environment`. Ignore any `is_admin` value in user metadata. There is no screen that grants admin. After the owner account exists, set `is_admin` once in SQL. That update does not change `environment`.
+Signup does not open a session. Supabase Auth creates the account and sends the Confirm signup email. That email shows a 6-digit code (`{{ .Token }}`). The learner types the code on the sign-up card. Verifying it confirms the email and only then starts the session. A password sign-in before that code does not start a session. The app does not send its own mail. The Confirm signup template in the Supabase project must include `{{ .Token }}`.
+
+A password reset link opens `/auth/callback` so the learner can save a new password. Supabase signs that browser in for the reset. Until the new password is saved, `/`, `/study`, and `/admin` return to `/auth/callback`. After it is saved, the study map opens. An expired or invalid link stays on `/auth/callback` and asks for the email again.
+
+The browser cannot set `is_admin` or `environment`. A direct sign-up from the browser cannot write app metadata, so the trigger rejects it. Ignore any `is_admin` or `environment` value in user metadata. There is no screen that grants admin. After the owner account exists, set `is_admin` once in SQL. That update does not change `environment`.
 
 Row level security is on.
 
