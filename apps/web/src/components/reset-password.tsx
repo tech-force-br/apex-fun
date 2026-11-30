@@ -11,7 +11,7 @@ import { authCopy } from "@/lib/auth-copy";
 import { mapSupabaseAuthError, passwordFieldError, type AuthFieldError } from "@/lib/auth-password";
 import { sessionFromSupabase } from "@/lib/auth-session";
 import { sendRecoveryEmail } from "@/lib/auth-recovery";
-import { isRecoveryAccessToken } from "@/lib/recovery-session";
+import { clearRecovery, rememberRecovery, sessionMustStayOnReset } from "@/lib/recovery-session";
 import { chromeCopy } from "@/lib/locale";
 import { createClient } from "@/lib/supabase/client";
 
@@ -25,6 +25,16 @@ function linkFailed(params: URLSearchParams) {
 }
 
 type RecoveryPhase = "reset" | "expired";
+
+function openReset(accessToken: string): RecoveryPhase {
+  rememberRecovery(accessToken);
+  return sessionMustStayOnReset(accessToken) ? "reset" : "expired";
+}
+
+// The PKCE exchange result includes redirectType. The public AuthTokenResponse type omits it.
+function isRecoveryRedirect(data: object) {
+  return "redirectType" in data && data.redirectType === "recovery";
+}
 
 // Dev runs this effect twice before the one-time code is exchanged.
 // The promise is dropped when it settles, so a failed link can be tried again.
@@ -52,24 +62,30 @@ async function readRecoverySession(
   if (!linkFailed(params) && !linkFailed(hash)) {
     if (code) {
       const { data, error } = await supabase.auth.exchangeCodeForSession(code);
-      if (!error && data.session?.access_token && isRecoveryAccessToken(data.session.access_token)) {
-        clearRecoveryParams();
-        return "reset";
+      const accessToken = data.session?.access_token;
+      if (!error && accessToken && isRecoveryRedirect(data)) {
+        const phase = openReset(accessToken);
+        if (phase === "reset") clearRecoveryParams();
+        return phase;
       }
     } else if (tokenHash && (type === "recovery" || type === "email")) {
+      // verifyOtp issues this session with amr method "otp", not "recovery".
       const { data, error } = await supabase.auth.verifyOtp({
         type: "recovery",
         token_hash: tokenHash,
       });
-      if (!error && data.session?.access_token && isRecoveryAccessToken(data.session.access_token)) {
-        clearRecoveryParams();
-        return "reset";
+      const accessToken = data.session?.access_token;
+      if (!error && accessToken) {
+        const phase = openReset(accessToken);
+        if (phase === "reset") clearRecoveryParams();
+        return phase;
       }
     }
   }
 
   const { data } = await supabase.auth.getSession();
-  if (data.session?.access_token && isRecoveryAccessToken(data.session.access_token)) {
+  const accessToken = data.session?.access_token;
+  if (accessToken && sessionMustStayOnReset(accessToken)) {
     clearRecoveryParams();
     return "reset";
   }
@@ -146,6 +162,7 @@ export function ResetPassword() {
       setError(mapSupabaseAuthError(signInError, "reset_failed"));
       return;
     }
+    clearRecovery();
 
     const next = await sessionFromSupabase(supabase);
     setPending(false);

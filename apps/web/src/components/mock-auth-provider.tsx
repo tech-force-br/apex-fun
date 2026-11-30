@@ -12,7 +12,7 @@ import {
 import { usePathname, useRouter } from "next/navigation";
 import { sessionFromSupabase } from "@/lib/auth-session";
 import type { Locale } from "@/lib/locale";
-import { isRecoveryAccessToken } from "@/lib/recovery-session";
+import { sessionMustStayOnReset } from "@/lib/recovery-session";
 import {
   getAuthStateServerSnapshot,
   getAuthStateSnapshot,
@@ -75,7 +75,7 @@ export function MockAuthProvider({ children }: { children: ReactNode }) {
     async function applySession(session: { access_token: string } | null) {
       const current = ++generation;
       const accessToken = session?.access_token;
-      if (accessToken && isRecoveryAccessToken(accessToken)) {
+      if (accessToken && sessionMustStayOnReset(accessToken)) {
         if (!cancelled && current === generation) {
           setAuthState({ session: null, recoveryHold: true });
         }

@@ -51,6 +51,10 @@ Laptop slice: the action reads the mock session cookie, loads the seed exercise 
 
 Local and production share one Supabase project. Account rows carry `profiles.environment` from [12-data-model.md](12-data-model.md). The laptop sends `local`. The live site sends `production`. Content tables are shared.
 
+## Tests
+
+This repo has no automated tests. Do not add `*.test.ts` files, other test files, a test runner, or a test script. The owner will add tests later. Add a test only when the owner asks for that test.
+
 ## Related
 
 Back: [10-visual-design.md](10-visual-design.md)
