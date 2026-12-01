@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CheckResult, RunSpinner } from "@/components/check-result";
 import { RichTextView } from "@/components/rich-text-view";
 import { CodeEditor } from "@/components/code-editor";
@@ -19,7 +19,11 @@ import { validateExercise } from "@/lib/exercise-check-action";
 import { syncSessionCookie } from "@/lib/mock-auth";
 import { useUnlockAll } from "@/lib/student-view";
 import type { ExerciseCheck } from "@/lib/score-run";
-import { editorDraft, rememberEditorDraft } from "@/lib/study-editor-memory";
+import {
+  discardStoredEditorDraft,
+  editorDraft,
+  rememberEditorDraft,
+} from "@/lib/study-editor-memory";
 import { recordFirstAttempt } from "@/lib/study-progress";
 import { richTextIsBlank } from "@/lib/rich-text";
 import { studyCopy } from "@/lib/study-copy";
@@ -100,7 +104,7 @@ function StudyExerciseView({
   const { session } = useMockAuth();
   const unlockAll = useUnlockAll();
   const copy = studyCopy[locale];
-  const [code, setCode] = useState(() => editorDraft(card.id));
+  const [code, setCode] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<ExerciseCheck | null>(null);
   const [earnedAdvance, setEarnedAdvance] = useState(false);
@@ -116,7 +120,12 @@ function StudyExerciseView({
     copy,
   });
   const visibleAdvance = earnedAdvance ? advance : undefined;
-  const showValidate = code.trim().length > 0;
+  const editorCode = code ?? "";
+  const showValidate = editorCode.trim().length > 0;
+
+  useEffect(() => {
+    setCode(editorDraft(card.id));
+  }, [card.id]);
 
   function onCodeChange(next: string) {
     rememberEditorDraft(card.id, next);
@@ -124,13 +133,16 @@ function StudyExerciseView({
   }
 
   async function onValidate() {
-    if (running) return;
+    if (running || code === null) return;
     syncSessionCookie(session);
     setRunning(true);
     try {
       const next = await validateExercise(card.id, code, locale);
       if (!next.unavailable) recordFirstAttempt(card.id, next.passed);
-      if (next.passed) setEarnedAdvance(true);
+      if (next.passed && !next.unavailable) {
+        discardStoredEditorDraft(card.id);
+        setEarnedAdvance(true);
+      }
       setResult(next);
     } finally {
       setRunning(false);
@@ -167,15 +179,19 @@ function StudyExerciseView({
         className={`mt-6 ${running ? "pointer-events-none opacity-60" : ""}`}
         aria-busy={running}
       >
-        <CodeEditor
-          key={card.id}
-          initialValue={code}
-          blockClipboard={!unlockAll}
-          readOnly={running}
-          label={copy.editor}
-          minHeight="12rem"
-          onChange={onCodeChange}
-        />
+        {code === null ? (
+          <div className="min-h-[12rem]" />
+        ) : (
+          <CodeEditor
+            key={card.id}
+            initialValue={code}
+            blockClipboard={!unlockAll}
+            readOnly={running}
+            label={copy.editor}
+            minHeight="12rem"
+            onChange={onCodeChange}
+          />
+        )}
       </div>
       {showValidate ? (
         <button

@@ -41,7 +41,7 @@ Superseded: a fixed Variables total of 110 exercises and a complete line of 99 /
 On restart:
 
 - Treat the module as if for the first time
-- Wipe finished cards, first-try records, progress bars, and saved passing code for that module
+- Wipe finished cards, first-try records, progress bars, saved passing code, and this device's exercise drafts for that module
 - The reset happens when the modal opens, before the student leaves the card
 - Mixed review order stays the same
 
@@ -86,8 +86,10 @@ It does **not** list which exercises were not clean.
 
 ## What we save
 
-- Save **passing** code only. No drafts.
-- Progress is tied to the account.
+- The account saves **passing** code only.
+- A draft is local storage on this device, one entry per exercise card. The key is the card id. It is written after typing has stopped for 5 seconds. A pass removes that card's entry. A reload restores the last saved draft. The account does not keep it.
+- The account's progress row is written only by the server action that scored the Run. The browser cannot write it. A restart deletes that module's rows through a server action.
+- Progress on the account is tied to the student.
 
 ## Related
 

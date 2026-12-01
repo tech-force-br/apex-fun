@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { clearModuleEditorDrafts } from "@/lib/study-editor-memory";
 
 /**
  * Tab progress. One snapshot so a module wipe and the card pin land together.
@@ -125,6 +126,7 @@ export function resetModuleProgress(
   const cardIds = new Set(
     module.topics.flatMap((topic) => topic.cards.map((card) => card.id)),
   );
+  clearModuleEditorDrafts([...cardIds]);
   const topicIds = new Set(module.topics.map((topic) => topic.id));
   commit({
     finished: new Set([...progress.finished].filter((id) => !cardIds.has(id))),

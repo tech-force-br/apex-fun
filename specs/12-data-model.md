@@ -40,35 +40,67 @@ Row level security is on.
 - A learner can read their own profile and can update `language`. They cannot change `is_admin`, `email`, or `environment`.
 - Inserts into `profiles` come from the signup trigger. The client does not insert or delete profiles.
 - `is_admin()` is a `security definer` function that reads `profiles` for `auth.uid()`. Policies use it so the owner can read every profile and, once progress exists, every progress row.
-- A student reads and writes only their own progress. The owner bypasses that for the progress view.
+- A student reads only their own progress. The owner can read every progress row for the progress view. The browser cannot insert, update, or delete progress.
 - Student lists and the progress view include only profiles whose `environment` matches the running app, and the progress rows for those profiles. A local dashboard shows `local` accounts. The live site shows `production` accounts.
 - The service-role key stays on the server. A logged-in session plus these policies is how the site checks who is signed in.
 
 ## Content (owner-edited)
 
-- `modules` — name EN/PT, sort order, locked flag / coming-later flag
-- `topics` — module id, name EN/PT, sort order
-- `cards` — topic id, type (`theory` | `exercise`), sort order
-- `theory_cards` — rich-text body EN/PT (paragraphs, bullets, bold, italic, underline, inline images), optional read-only Apex sample
-- `exercises` — rich-text prompt EN/PT (paragraphs, bullets, bold, italic, underline, inline images)
-- `hidden_tests` — exercise id, sort order, check Apex, message EN/PT, sample preview code, value replacements (variable name, new Apex value). Run-clean only. An empty replacement list leaves the student snippet unchanged
-- `compile_fail_tests` — site-wide, no exercise id, sort order, sample preview code, exactly one match (match text, message EN/PT). No check Apex. Every exercise uses this list
+Curriculum is shared. These tables have no `environment` column. Ids are text, the same kind of id the app already uses (`variables`, a topic slug, or a new uuid). `sort_order` starts at 0. Ties break by id. Deleting a module deletes its topics, cards, and checks. A card’s type does not change. A theory row can exist only on a theory card. An exercise row can exist only on an exercise card.
+
+Rich text is the HTML the editor already stores, including an inline image.
+
+| Table | Columns |
+|---|---|
+| `modules` | `id`, `name_en`, `name_pt_br`, `sort_order`, `status` (`open` or `coming_later`) |
+| `topics` | `id`, `module_id`, `name_en`, `name_pt_br`, `sort_order` |
+| `cards` | `id`, `topic_id`, `card_type` (`theory` or `exercise`), `sort_order` |
+| `theory_cards` | `card_id`, `body_en`, `body_pt_br`, `sample_apex` (optional, English) |
+| `exercises` | `card_id`, `prompt_en`, `prompt_pt_br` |
+| `hidden_tests` | `id`, `exercise_id`, `sort_order`, `check_apex`, `message_en`, `message_pt_br`, `preview_code`. Run-clean only |
+| `value_replacements` | `id`, `hidden_test_id`, `sort_order`, `variable_name`, `apex_value`. One name per test, ignoring case. An empty list leaves the student snippet unchanged |
+| `compile_fail_tests` | `id`, `sort_order`, `preview_code`, `match_text`, `message_en`, `message_pt_br`. Site-wide, no exercise id, exactly one match, no check Apex. Every exercise uses this list |
+
+Required text is non-blank in the database: names, theory bodies, exercise prompts, check Apex, student messages, and compile-fail match text. `sample_apex` and `preview_code` may be empty. “At least one hidden test” stays a builder rule. The builder still blocks an unfinished save.
+
+### Content access
+
+Row level security is on. `anon` has no grants. Writes use `private.is_admin()`. The owner’s student-view switch is still UI state, so that account can still read checks through the API.
+
+- A student can read every module and every topic, including `coming_later`. Locks stay in the app.
+- A student can read `cards`, the theory body, the exercise prompt, and `sample_apex`.
+- A student cannot read `hidden_tests`, `value_replacements`, or `compile_fail_tests`.
+- The owner can create, read, update, and delete every content row.
+- The browser does not load checks. A later server action reads them with the service-role key when it scores a run.
+
+Tables start empty. Whether the curriculum also stays in seed files is still open in [15-open-questions.md](15-open-questions.md). `exercise_progress` is not in this step.
 
 ## Progress
 
-- `exercise_progress`
-  - user id, exercise id
-  - `passed` (stays true after first pass)
-  - `first_run_clean` (set on first Run only; never changed by Retry)
-  - `attempt_count`
-  - `passing_code` (last successful snippet; null if never passed)
-  - timestamps
+`exercise_progress` is one row per student per exercise. It has no `environment` column. The row follows `profiles.environment`.
 
-On module restart for under 90%: delete that user’s progress and passing code for every exercise in the module.
+| Column | Meaning |
+|---|---|
+| `id` | uuid primary key |
+| `user_id` | `profiles.id` |
+| `exercise_id` | `exercises.card_id` |
+| `passed` | True after the first pass, and it stays true |
+| `first_run_clean` | Set when the row is created, from that first scored Run. Never updated. True only when that first Run passed |
+| `attempt_count` | Scored Runs. Starts at 1. Never decreases |
+| `passing_code` | Last snippet that passed. Null until the first pass, then it stays set. A later pass replaces it |
+| `created_at`, `updated_at` | When the row was created and last scored |
+
+A scored Run that returns neither passed nor not passed does not write a row.
+
+### Progress access
+
+Row level security is on. `anon` has no grants. A signed-in student can read their own rows. The owner can read every row. The progress screen still shows only accounts whose `environment` matches the running app, because local and production share one database and a policy cannot tell which app is asking.
+
+The browser cannot insert, update, or delete `exercise_progress`. The server action that scored the Run is the only writer of `passed`, `first_run_clean`, `attempt_count`, and `passing_code`. It uses the service-role key. A module restart deletes that user’s rows for every exercise in the module through a server action with the same key. That delete removes `passing_code` with the row. The browser also removes this device's local-storage drafts for those exercises. The draft key is the card id.
 
 ## What we do not store
 
-- Draft editor text. The open tab may keep it until a reload. It is not written to the account.
+- Draft editor text on the account. This device keeps one local-storage draft per exercise card. The key is the card id. It is written after typing has stopped for 5 seconds. A pass removes that card's draft. A reload restores the last saved draft. Keystrokes from the last 5 seconds stay in the open tab until that write.
 - Which exercises were not clean, as a student-facing list (we may still have `first_run_clean` in the database for the results count)
 
 ## Related

@@ -56,7 +56,7 @@ Each test has:
 
 Owner admin lives at `/admin` after mock sign-in. The builder creates and edits modules, topic folders, theory cards, and exercise cards. Cards can be reordered inside a topic. The shared compile-fail list has its own screen in that builder. Save still follows the bilingual / hidden-test rules above.
 
-Edits apply only in the browser tab’s memory. Refresh restores the seed curriculum, including the seed compile-fail list. Not stored in Supabase yet.
+Edits apply only in the browser tab’s memory. Refresh restores the seed curriculum, including the seed compile-fail list. The content tables from [12-data-model.md](12-data-model.md) exist and are empty. This builder does not read or write them yet.
 
 Run preview of a shared compile-fail test sends that draft and scores that test only. Run preview of a run-clean test sends that draft, including its value replacements, and the compile-fail list saved in this tab, then follows the check order in [06-exercise-checks.md](06-exercise-checks.md) for that sample and that one test.
 

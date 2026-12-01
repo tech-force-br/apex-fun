@@ -59,7 +59,7 @@ On an exercise that is the current card, Continue appears after Validate passes.
 Exactly:
 
 - One prompt (English + Portuguese). The prompt may include bold, italic, underline, bullets, and pictures
-- One editor. Its text stays in the browser tab when the student opens another card. Coming back shows that text. A reload clears it. The account does not store it.
+- One editor. Its text stays in the browser when the student opens another card. Coming back shows that text. This device writes the draft to local storage after typing has stopped for 5 seconds. The key is the card id. A reload restores that saved draft. Keystrokes from the last 5 seconds are still only in the open tab. A pass removes that card's draft. The account does not store it.
 - One set of run-clean hidden tests
 - Compile always on. Compile-fail explanations are one shared list, not stored on the card. See [06-exercise-checks.md](06-exercise-checks.md)
 
