@@ -425,7 +425,7 @@ export const variablesTheoryCards: Record<VariablesTopicId, TheoryCard[]> = {
       `,
     ),
     theory(
-      "string-capitals",
+      "string-letter-case",
       `
         Capital letters change the text.
 
@@ -459,7 +459,7 @@ export const variablesTheoryCards: Record<VariablesTopicId, TheoryCard[]> = {
       `,
     ),
     theory(
-      "string-apostrophe",
+      "string-backslash",
       `
         A quote inside the text needs a backslash.
 
@@ -614,7 +614,7 @@ export const variablesTheoryCards: Record<VariablesTopicId, TheoryCard[]> = {
       `,
     ),
     theory(
-      "date-today",
+      "date-today-call",
       `
         Date.today gives the day the code runs.
 

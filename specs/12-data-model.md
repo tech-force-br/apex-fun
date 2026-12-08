@@ -73,7 +73,7 @@ Row level security is on. `anon` has no grants. Writes use `private.is_admin()`.
 - The owner can create, read, update, and delete every content row.
 - The browser does not load checks. A later server action reads them with the service-role key when it scores a run.
 
-Tables start empty. Whether the curriculum also stays in seed files is still open in [15-open-questions.md](15-open-questions.md). `exercise_progress` is not in this step.
+The create migration starts these tables empty. Migration `20261201164049_seed_curriculum` loads the in-repo seed. Whether the curriculum also stays in seed files is still open in [15-open-questions.md](15-open-questions.md). `exercise_progress` is not in this step.
 
 ## Progress
 
