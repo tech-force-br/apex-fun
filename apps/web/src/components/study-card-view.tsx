@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CheckResult, RunSpinner } from "@/components/check-result";
 import { RichTextView } from "@/components/rich-text-view";
 import { CodeEditor } from "@/components/code-editor";
@@ -24,7 +24,7 @@ import {
   editorDraft,
   rememberEditorDraft,
 } from "@/lib/study-editor-memory";
-import { recordFirstAttempt } from "@/lib/study-progress";
+import { useExercisePassed, usePassingCode, useProgressActions } from "@/lib/study-progress";
 import { richTextIsBlank } from "@/lib/rich-text";
 import { studyCopy } from "@/lib/study-copy";
 
@@ -32,13 +32,13 @@ function blockLearnerClipboard(event: { preventDefault(): void }) {
   event.preventDefault();
 }
 
-export function StudyCardView() {
+export function StudyCardView({ modules }: { modules: CurriculumModule[] }) {
   const params = useParams<{
     moduleId: string;
     topicId: string;
     cardId: string;
   }>();
-  const gate = useStudyGate({
+  const gate = useStudyGate(modules, {
     moduleId: params.moduleId,
     topicId: params.topicId,
     cardId: params.cardId,
@@ -104,10 +104,15 @@ function StudyExerciseView({
   const { session } = useMockAuth();
   const unlockAll = useUnlockAll();
   const copy = studyCopy[locale];
+  const passingCode = usePassingCode(card.id);
+  const passingCodeRef = useRef(passingCode);
+  passingCodeRef.current = passingCode;
+  const alreadyPassed = useExercisePassed(card.id);
+  const { noteExercise } = useProgressActions();
   const [code, setCode] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<ExerciseCheck | null>(null);
-  const [earnedAdvance, setEarnedAdvance] = useState(false);
+  const [earnedAdvance, setEarnedAdvance] = useState(alreadyPassed);
   const prompt = card.prompts[locale];
   const blockPrompt = unlockAll ? undefined : blockLearnerClipboard;
   const { lastFinished, advance, finish } = useCardAdvance({
@@ -124,7 +129,8 @@ function StudyExerciseView({
   const showValidate = editorCode.trim().length > 0;
 
   useEffect(() => {
-    setCode(editorDraft(card.id));
+    const draft = editorDraft(card.id);
+    setCode(draft.length > 0 ? draft : (passingCodeRef.current ?? ""));
   }, [card.id]);
 
   function onCodeChange(next: string) {
@@ -138,7 +144,7 @@ function StudyExerciseView({
     setRunning(true);
     try {
       const next = await validateExercise(card.id, code, locale);
-      if (!next.unavailable) recordFirstAttempt(card.id, next.passed);
+      if (next.saved) noteExercise(next.saved);
       if (next.passed && !next.unavailable) {
         discardStoredEditorDraft(card.id);
         setEarnedAdvance(true);

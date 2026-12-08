@@ -4,7 +4,7 @@ Store in Supabase Postgres. Content and progress column names can change at impl
 
 ## Build order
 
-Login first. Create `public.profiles` and its access rules before the content tables and before `exercise_progress`.
+Login first. Create `public.profiles` and its access rules before the content tables and before `progress`.
 
 ## Identity
 
@@ -25,7 +25,7 @@ Email and password are the sign-in method. The same verified email stays one use
 | `environment` | `local` or `production`. Set once at signup from the app that created the account. The laptop writes `local`. The live site writes `production`. The learner cannot change it. |
 | `created_at` | When the profile was created. |
 
-Local and production share one Supabase project. This column is how a dashboard tells those accounts apart. `exercise_progress` has no environment column. A progress row belongs to the user, so it follows `profiles.environment`. Content tables have no environment column. Curriculum is shared.
+Local and production share one Supabase project. This column is how a dashboard tells those accounts apart. `progress` has no environment column. A progress row belongs to the user, so it follows `profiles.environment`. Content tables have no environment column. Curriculum is shared.
 
 Signup collects `en` or `pt-BR`. A trigger on insert into `auth.users` inserts the profile with `is_admin = false`, that language, and `environment`. Supabase Auth writes custom app metadata in a later update in that same transaction, so the trigger is deferred until commit and reads the row then. The server action creates the user with the service-role key. It puts `language` in user metadata and `environment` in app metadata. The trigger reads `environment` from app metadata only. Later language changes are written on `profiles` and are not overwritten from metadata. Later metadata does not change `environment`. The learner does not reach the study map without a language on the profile. Signup fails when `environment` is missing or is anything other than `local` or `production`.
 
@@ -71,32 +71,45 @@ Row level security is on. `anon` has no grants. Writes use `private.is_admin()`.
 - A student can read `cards`, the theory body, the exercise prompt, and `sample_apex`.
 - A student cannot read `hidden_tests`, `value_replacements`, or `compile_fail_tests`.
 - The owner can create, read, update, and delete every content row.
-- The browser does not load checks. A later server action reads them with the service-role key when it scores a run.
+- The browser does not load checks. The study map and the card pages do not receive them. The scoring server action reads them with the service-role key when it scores a run.
 
-The create migration starts these tables empty. Migration `20261201164049_seed_curriculum` loads the in-repo seed. Whether the curriculum also stays in seed files is still open in [15-open-questions.md](15-open-questions.md). `exercise_progress` is not in this step.
+The create migration starts these tables empty. Migration `20261201164049_seed_curriculum` loads the curriculum that was in the repo at the time. The app no longer keeps a TypeScript copy. The study map, the module and card pages, and the student scoring action read these tables. Those pages load modules, topics, cards, theory bodies, exercise prompts, and theory samples with the signed-in session. The scoring action reads `hidden_tests`, `value_replacements`, and `compile_fail_tests` with the service-role key. The admin builder loads the same rows, including checks, for an owner, and does not write them yet. Account progress is the `progress` table below.
 
 ## Progress
 
-`exercise_progress` is one row per student per exercise. It has no `environment` column. The row follows `profiles.environment`.
+`progress` is one row per student per card. It has no `environment` column. The row follows `profiles.environment`. The old name `exercise_progress` is retired. `card_id` points at `cards`, so a theory card and an exercise card share the table.
 
 | Column | Meaning |
 |---|---|
 | `id` | uuid primary key |
 | `user_id` | `profiles.id` |
-| `exercise_id` | `exercises.card_id` |
-| `passed` | True after the first pass, and it stays true |
-| `first_run_clean` | Set when the row is created, from that first scored Run. Never updated. True only when that first Run passed |
-| `attempt_count` | Scored Runs. Starts at 1. Never decreases |
-| `passing_code` | Last snippet that passed. Null until the first pass, then it stays set. A later pass replaces it |
-| `created_at`, `updated_at` | When the row was created and last scored |
+| `card_id` | `cards.id` |
+| `finished` | True when Continue finishes the card. It stays true. On a theory row it is true when the row is written |
+| `passed` | Exercise only. True after the first pass, and it stays true. Null on a theory row |
+| `first_run_clean` | Exercise only. Set when the row is created, from that first scored Run. Never updated. True only when that first Run passed. Null on a theory row |
+| `attempt_count` | Exercise only. Scored Runs. Starts at 1. Never decreases. Null on a theory row |
+| `passing_code` | Exercise only. Last snippet that passed. Null until the first pass, then it stays set. A later pass replaces it. Null on a theory row |
+| `created_at`, `updated_at` | When the row was created and last written |
 
-A scored Run that returns neither passed nor not passed does not write a row.
+A theory row has no score columns. Continue on that card inserts it. The row means the card is finished.
+
+An exercise row is written by the first scored Run. A scored Run that returns neither passed nor not passed does not write a row. Continue after a pass sets `finished`. A pass alone leaves `finished` false, so the exercise stays the current card. A finished exercise has `passed` true. A later failed Run does not clear `passed`, `finished`, or `first_run_clean`.
+
+`topic_progress` is one row per student per topic. It stores the furthest card index reached in that topic. The index only increases. Opening an earlier card does not lower it. The card still on screen after a module restart does not write a new index. A topic with no row has not been opened past its first card.
+
+| Column | Meaning |
+|---|---|
+| `user_id` | `profiles.id`. Part of the primary key |
+| `topic_id` | `topics.id`. Part of the primary key |
+| `reached_index` | Furthest card index opened in that topic. The first card is 0 |
 
 ### Progress access
 
 Row level security is on. `anon` has no grants. A signed-in student can read their own rows. The owner can read every row. The progress screen still shows only accounts whose `environment` matches the running app, because local and production share one database and a policy cannot tell which app is asking.
 
-The browser cannot insert, update, or delete `exercise_progress`. The server action that scored the Run is the only writer of `passed`, `first_run_clean`, `attempt_count`, and `passing_code`. It uses the service-role key. A module restart deletes that user’s rows for every exercise in the module through a server action with the same key. That delete removes `passing_code` with the row. The browser also removes this device's local-storage drafts for those exercises. The draft key is the card id.
+The browser cannot insert, update, or delete `progress` or `topic_progress`. The server action that scored the Run is the only writer of `passed`, `first_run_clean`, `attempt_count`, and `passing_code`. It uses the service-role key. Continue writes `finished` through a server action with the same key. Opening a further card writes `topic_progress` through a server action. A module restart deletes that user’s `progress` rows for every card in the module, and that user’s `topic_progress` rows for every topic in the module, through a server action with the same key. That delete removes `passing_code` with the row. The browser also removes this device's local-storage drafts for those exercises. The draft key is the card id.
+
+The study pages read the signed-in student’s rows and show them. After a write succeeds, the open page shows the saved row. A reload reads the account again. Finished cards, scores, passing code, and the topic bar are not kept in the browser. The exercise draft in local storage is the only student work kept there. The hold that leaves the restarted card on screen until the student leaves it is not saved.
 
 ## What we do not store
 

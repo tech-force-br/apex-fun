@@ -1,5 +1,5 @@
 import { StudyDrillTransition } from "@/components/study-drill-transition";
-import { StudyModuleView } from "@/components/study-module-view";
+import { StudyLoaded } from "@/components/study-loaded";
 
 export const metadata = {
   title: "Study · ApexFun",
@@ -8,7 +8,7 @@ export const metadata = {
 export default function StudyModulePage() {
   return (
     <StudyDrillTransition>
-      <StudyModuleView />
+      <StudyLoaded view="module" />
     </StudyDrillTransition>
   );
 }

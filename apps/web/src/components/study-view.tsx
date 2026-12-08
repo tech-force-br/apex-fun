@@ -2,7 +2,7 @@
 
 import { ModuleGlyph, ModuleStop, type ModuleStopConnector } from "@/components/study-row";
 import { useLocale } from "@/components/locale-provider";
-import { useCurriculumModules } from "@/lib/curriculum-store";
+import type { CurriculumModule } from "@/lib/curriculum";
 import { useUnlockAll } from "@/lib/student-view";
 import { markCurrentModule, moduleStopState } from "@/lib/module-stop";
 import { studyCopy } from "@/lib/study-copy";
@@ -31,10 +31,9 @@ function snakeCell(
   };
 }
 
-export function StudyView() {
+export function StudyView({ modules }: { modules: CurriculumModule[] }) {
   const { locale } = useLocale();
   const copy = studyCopy[locale];
-  const modules = useCurriculumModules();
   const unlockAll = useUnlockAll();
   const finished = useFinishedCards();
   const firstClean = useFirstAttempts();

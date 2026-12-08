@@ -42,11 +42,11 @@ Modules are stops on the map. Topics are rows inside a module. Cards live inside
 
 The owner chooses how many theory cards and exercise cards each topic has, and can add or remove either. The next topic opens when the student finishes the last card on the current topic.
 
-The seed places ten exercises after the theory cards on Integer, String, Boolean, Decimal, Date, and Concatenation. Mixed review has 50 exercises.
+Variables places ten exercises after the theory cards on Integer, String, Boolean, Decimal, Date, and Concatenation. Mixed review has 50 exercises.
 
 The first two exercise prompts on Integer, String, Boolean, Decimal, Date, and Concatenation name the Apex type in the declare instruction. From the third exercise on, the prompt names the variable and the value and does not name the type. The student chooses the type from that topic's theory and from the value. Mixed review names the type on the first ten exercises. From the eleventh exercise on, those prompts do not name the type. A later prompt can still contrast a value with text, such as the number 10 rather than the text 10, or true rather than the text true.
 
-Superseded: a seed of one example exercise on each of those six topics.
+Superseded: one example exercise on each of those six topics.
 
 Each primitive topic includes one exercise that declares a variable and leaves the value off, so it is null. A check on that card accepts null. It does not require the characters `= null`.
 
@@ -126,7 +126,7 @@ Mixed review has 50 exercises. Eight focus on Integer, eight on String, eight on
 49. Integer `quantity` the number 10, not the text 10, Boolean `isTaxable` true, and String `note` Rush. Three run-clean tests.
 50. Integer `guestCount` 4, Decimal `fee` 12.5, and String `summary` joining the text Guests: , that Integer, the text Fee: , and that Decimal, so Guests: 4 Fee: 12.5. Three run-clean tests.
 
-The seed compile-fail list has two shared tests, stored in code the same way as the cards. The first match text is `missing ';'`. Its English student message is "There is a semicolon (;) missing somewhere." Its Portuguese student message is "Tem um ponto e vírgula (;) faltando em algum lugar." Its preview sample is `Integer seatCount = 3`. The second match text is `token recognition error at: '"'`. Its English student message is "Use single quotes instead of double quotes." Its Portuguese student message is "Use aspas simples em vez de aspas duplas." Its preview sample is `String name = "Carl";`. No exercise card carries these tests.
+The shared compile-fail list has two tests, saved with the curriculum. The first match text is `missing ';'`. Its English student message is "There is a semicolon (;) missing somewhere." Its Portuguese student message is "Tem um ponto e vírgula (;) faltando em algum lugar." Its preview sample is `Integer seatCount = 3`. The second match text is `token recognition error at: '"'`. Its English student message is "Use single quotes instead of double quotes." Its Portuguese student message is "Use aspas simples em vez de aspas duplas." Its preview sample is `String name = "Carl";`. No exercise card carries these tests.
 
 Superseded: a compile-fail match on `Duplicate variable: seatCount` stored on that card. A correct declaration compiles. Compile-fail tests are now one shared list of explanations. See [06-exercise-checks.md](06-exercise-checks.md).
 
@@ -189,7 +189,7 @@ No type-mismatch topic folder. Teach type mismatch in failed-run plain-language 
 - Last topic folder inside Variables
 - Same lock rules as other topics. The owner chooses how many cards
 - Fixed admin-set order. Every student sees the same order, including after a restart
-- Writing guide for the mix: about 8 cards each from Integer, String, Boolean, Decimal, Date, Concatenation, plus a few extra the owner places. The seed follows that guide in the list above.
+- Writing guide for the mix: about 8 cards each from Integer, String, Boolean, Decimal, Date, Concatenation, plus a few extra the owner places. The saved list follows that guide in the list above.
 
 ## Related
 

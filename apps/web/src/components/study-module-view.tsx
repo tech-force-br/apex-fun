@@ -10,15 +10,16 @@ import {
   topicAvailability,
   topicListMeta,
   topicRowState,
+  type CurriculumModule,
 } from "@/lib/curriculum";
 import { studyCopy, topicListLine } from "@/lib/study-copy";
 import { topicLandingHref } from "@/lib/study-route";
 
-export function StudyModuleView() {
+export function StudyModuleView({ modules }: { modules: CurriculumModule[] }) {
   const params = useParams<{ moduleId: string }>();
   const { locale } = useLocale();
   const copy = studyCopy[locale];
-  const gate = useStudyGate({
+  const gate = useStudyGate(modules, {
     moduleId: params.moduleId,
   });
 

@@ -1,4 +1,4 @@
--- Seed the in-repo curriculum. The study app still reads the seed files.
+-- Loaded the curriculum that was in the repo at the time. The app reads these tables.
 
 insert into public.modules (id, name_en, name_pt_br, sort_order, status)
 values

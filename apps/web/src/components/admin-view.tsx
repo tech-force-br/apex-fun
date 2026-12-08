@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { AdminCardForm } from "@/components/admin-card-form";
 import { AdminCompileFailForm } from "@/components/admin-compile-fail-form";
 import {
@@ -30,9 +30,11 @@ import {
   removeTopic,
   updateCard,
   updateModule,
+  ensureCurriculum,
+  getCompileFailSnapshot,
+  getCurriculumSnapshot,
+  subscribeCurriculum,
   updateTopic,
-  useCompileFailTests,
-  useCurriculumModules,
   type SaveIssue,
   type StoreResult,
 } from "@/lib/curriculum-store";
@@ -41,13 +43,34 @@ import {
   getCard,
   getModule,
   getTopic,
+  type CompileFailTest,
+  type CurriculumModule,
 } from "@/lib/curriculum";
 
-export function AdminView() {
+export function AdminView({
+  modules: initialModules,
+  compileFailTests: initialCompileFails,
+}: {
+  modules: CurriculumModule[];
+  compileFailTests: CompileFailTest[];
+}) {
   const { locale } = useLocale();
   const copy = adminCopy[locale];
-  const modules = useCurriculumModules();
-  const compileFail = useCompileFailTests();
+  if (typeof window !== "undefined") {
+    ensureCurriculum(initialModules, initialCompileFails);
+  }
+  const serverModules = useCallback(() => initialModules, [initialModules]);
+  const serverCompileFails = useCallback(() => initialCompileFails, [initialCompileFails]);
+  const modules = useSyncExternalStore(
+    subscribeCurriculum,
+    getCurriculumSnapshot,
+    serverModules,
+  );
+  const compileFail = useSyncExternalStore(
+    subscribeCurriculum,
+    getCompileFailSnapshot,
+    serverCompileFails,
+  );
   const [selection, setSelection] = useState<AdminSelection>({ kind: "pick" });
   const [issues, setIssues] = useState<SaveIssue[]>([]);
   const [saved, setSaved] = useState(false);
@@ -192,8 +215,8 @@ function Editor({
   onRemove,
 }: {
   selection: AdminSelection;
-  modules: ReturnType<typeof useCurriculumModules>;
-  compileFail: ReturnType<typeof useCompileFailTests>;
+  modules: CurriculumModule[];
+  compileFail: CompileFailTest[];
   issues: SaveIssue[];
   onDirty: () => void;
   onReject: (issues: SaveIssue[]) => void;

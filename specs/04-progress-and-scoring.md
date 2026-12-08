@@ -3,7 +3,7 @@
 ## Moving forward
 
 - An exercise can be retried until it passes.
-- The next card unlocks when this exercise **passes**, not when a score is high enough.
+- The next card unlocks when the student clicks Continue after this exercise **passes**. A pass is required. A high score is not. Until that click, the exercise stays the current card, so Continue can stay on it.
 - The next topic unlocks when the student finishes the last card in the current topic.
 - That last card is whichever theory or exercise card is last. The owner can add or remove cards, and the new last card is the one that opens the next topic.
 - A topic with no cards is not finished.
@@ -42,7 +42,9 @@ On restart:
 
 - Treat the module as if for the first time
 - Wipe finished cards, first-try records, progress bars, saved passing code, and this device's exercise drafts for that module
+- That wipe deletes the account's `progress` rows for the module's cards and its `topic_progress` rows
 - The reset happens when the modal opens, before the student leaves the card
+- The open card stays on screen until the student leaves it. That hold is not saved. A reload follows the wiped rows
 - Mixed review order stays the same
 
 ## Results modal
@@ -86,9 +88,10 @@ It does **not** list which exercises were not clean.
 
 ## What we save
 
-- The account saves **passing** code only.
-- A draft is local storage on this device, one entry per exercise card. The key is the card id. It is written after typing has stopped for 5 seconds. A pass removes that card's entry. A reload restores the last saved draft. The account does not keep it.
-- The account's progress row is written only by the server action that scored the Run. The browser cannot write it. A restart deletes that module's rows through a server action.
+- The account saves finished cards, exercise scores, passing code, and the furthest card reached in each topic. See [12-data-model.md](12-data-model.md).
+- A draft is local storage on this device, one entry per exercise card. The key is the card id. It is written after typing has stopped for 5 seconds. A pass removes that card's entry. A reload restores the last saved draft. The account does not keep it. This draft is the only student work kept in the browser.
+- Continue on a theory card writes that card's progress row. A scored Run writes the exercise row. Continue after a pass marks that exercise finished. The browser cannot write these rows. A restart deletes that module's rows through a server action.
+- The open page shows the rows it loaded. After a write succeeds, it shows the saved row. A reload reads the account again.
 - Progress on the account is tied to the student.
 
 ## Related

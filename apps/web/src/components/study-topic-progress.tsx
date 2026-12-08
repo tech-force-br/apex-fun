@@ -2,8 +2,8 @@
 
 import { useEffect } from "react";
 import {
-  reachCard,
   usePinnedCardId,
+  useProgressActions,
   useReachedIndex,
 } from "@/lib/study-progress";
 
@@ -59,13 +59,14 @@ export function TopicProgress({
 }) {
   const stored = useReachedIndex(topicId);
   const pinnedCardId = usePinnedCardId();
+  const { reach } = useProgressActions();
   const reachedIndex = Math.max(stored, cardIndex);
   const percent = topicProgressPercent(reachedIndex, cardCount, lastFinished);
 
   useEffect(() => {
     if (pinnedCardId === cardId) return;
-    if (cardIndex > stored) reachCard(topicId, cardIndex);
-  }, [topicId, cardId, cardIndex, stored, pinnedCardId]);
+    if (cardIndex > stored) void reach(topicId, cardIndex);
+  }, [topicId, cardId, cardIndex, stored, pinnedCardId, reach]);
 
   return (
     <div className="mt-3 grid grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-3">

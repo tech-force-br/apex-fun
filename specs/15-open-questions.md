@@ -14,7 +14,6 @@ Not decided. Do not invent an answer in code without asking.
 
 - i18n library inside Next.js (`next-intl` vs other)
 - How hard to isolate student processes on the aer box
-- Whether content lives only in Supabase or also as seed files in the repo
 
 ## Legal
 

@@ -51,6 +51,7 @@ export const studyCopy: Record<
     home: string;
     restart: string;
     close: string;
+    loadFailed: string;
   }
 > = {
   en: {
@@ -87,6 +88,7 @@ export const studyCopy: Record<
     home: "Home",
     restart: "Restart",
     close: "Close",
+    loadFailed: "The modules could not be loaded. Refresh and try again.",
   },
   "pt-BR": {
     title: "Módulos",
@@ -122,5 +124,6 @@ export const studyCopy: Record<
     home: "Início",
     restart: "Reiniciar",
     close: "Fechar",
+    loadFailed: "Não foi possível carregar os módulos. Atualize a página e tente de novo.",
   },
 };

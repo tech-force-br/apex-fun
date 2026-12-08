@@ -4,6 +4,7 @@ import type {
   HiddenTest,
 } from "@/lib/curriculum";
 import type { Locale } from "@/lib/locale";
+import type { SavedExercise } from "@/lib/progress-types";
 import { applyValueReplacements } from "@/lib/value-replacements";
 
 /** What `POST /run` returns. The website decides pass/fail. */
@@ -21,6 +22,8 @@ export type ExerciseCheck = {
   unavailable: boolean;
   message: string;
   log: string;
+  /** Present when this scored Run was saved on the account. */
+  saved?: SavedExercise;
 };
 
 export function glueProgram(student: string, check: string) {

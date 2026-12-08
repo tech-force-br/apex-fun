@@ -1,15 +1,13 @@
 "use server";
 
 import { cookies } from "next/headers";
-import { compileFailTests } from "@/lib/compile-fail-tests";
+import { loadScoredExercise } from "@/lib/curriculum-db";
 import type {
   CompileFailMatch,
   CompileFailTest,
-  ExerciseCard,
   HiddenTest,
   ValueReplacement,
 } from "@/lib/curriculum";
-import { curriculum } from "@/lib/curriculum";
 import type { Locale } from "@/lib/locale";
 import {
   MOCK_SESSION_COOKIE,
@@ -17,6 +15,7 @@ import {
   sessionIsAdmin,
 } from "@/lib/mock-auth";
 import { postToRunner } from "@/lib/runner";
+import { saveExerciseRun } from "@/lib/progress-db";
 import {
   scoreCompileFailPreview,
   scoreExercise,
@@ -29,6 +28,7 @@ const copy = {
   en: {
     passed: "Passed.",
     runnerDown: "The runner on this machine did not answer. Start it and try again.",
+    saveFailed: "This run could not be saved. Try again.",
     signIn: "Sign in again to check this exercise.",
     missing: "This exercise is not in the saved curriculum.",
     needCheck: "Add check Apex before running this preview.",
@@ -40,6 +40,7 @@ const copy = {
   "pt-BR": {
     passed: "Passou.",
     runnerDown: "O runner nesta máquina não respondeu. Inicie-o e tente de novo.",
+    saveFailed: "Não foi possível salvar esta tentativa. Tente de novo.",
     signIn: "Entre de novo para verificar este exercício.",
     missing: "Este exercício não está no currículo salvo.",
     needCheck: "Adicione o Apex de verificação antes de rodar esta prévia.",
@@ -67,17 +68,6 @@ function withPassLabel(result: ExerciseCheck, locale: Locale): ExerciseCheck {
     return { ...result, message: copy[locale].passed };
   }
   return result;
-}
-
-function findExercise(cardId: string): ExerciseCard | null {
-  for (const moduleItem of curriculum) {
-    for (const topic of moduleItem.topics) {
-      for (const card of topic.cards) {
-        if (card.type === "exercise" && card.id === cardId) return card;
-      }
-    }
-  }
-  return null;
 }
 
 function asText(value: unknown, max: number) {
@@ -174,17 +164,22 @@ export async function validateExercise(
     return blocked(copy[lang].runnerDown);
   }
 
-  const card = findExercise(cardId);
-  if (!card) return blocked(copy[lang].missing);
+  const loaded = await loadScoredExercise(cardId);
+  if (!loaded.ok) {
+    return blocked(loaded.reason === "missing" ? copy[lang].missing : copy[lang].runnerDown);
+  }
 
   const result = await scoreExercise(
-    compileFailTests,
-    card.hiddenTests,
+    loaded.exercise.compileFailTests,
+    loaded.exercise.hiddenTests,
     code,
     lang,
     postToRunner,
   );
-  return withPassLabel(result, lang);
+  if (result.unavailable) return withPassLabel(result, lang);
+  const saved = await saveExerciseRun(cardId, result.passed, code);
+  if (!saved) return blocked(copy[lang].saveFailed);
+  return { ...withPassLabel(result, lang), saved };
 }
 
 export async function previewHiddenTest(

@@ -16,10 +16,8 @@ import {
 } from "@/lib/curriculum";
 import { countModuleFirstTries, type ModuleScore } from "@/lib/module-score";
 import {
-  clearPinnedCard,
-  finishCard,
-  getFirstAttemptSnapshot,
-  resetModuleProgress,
+  useFirstAttempts,
+  useProgressActions,
   useReachedIndex,
 } from "@/lib/study-progress";
 import { theoryAdvance } from "@/lib/study-route";
@@ -83,16 +81,24 @@ export function useCardAdvance({
 } {
   const router = useRouter();
   const reached = useReachedIndex(topic.id);
+  const firstClean = useFirstAttempts();
+  const { finish: finishCard, reset, clearPin } = useProgressActions();
   const [phase, setPhase] = useState<Phase | null>(null);
   const phaseRef = useRef<Phase | null>(null);
   const startedFor = useRef<string | null>(null);
   const selectedRef = useRef(selected);
   const cardIdRef = useRef(cardId);
+  const firstCleanRef = useRef(firstClean);
+  const resetRef = useRef(reset);
+  const clearPinRef = useRef(clearPin);
 
   useEffect(() => {
     selectedRef.current = selected;
     cardIdRef.current = cardId;
-  }, [selected, cardId]);
+    firstCleanRef.current = firstClean;
+    resetRef.current = reset;
+    clearPinRef.current = clearPin;
+  }, [selected, cardId, firstClean, reset, clearPin]);
 
   function show(next: Phase) {
     phaseRef.current = next;
@@ -105,24 +111,38 @@ export function useCardAdvance({
       // Continue already marked the card finished. Leaving before the modal
       // opens must not keep a failed module in that state.
       if (current?.kind === "filling" && !current.score.passed) {
-        resetModuleProgress(selectedRef.current, null);
+        void resetRef.current(selectedRef.current, null);
       }
-      clearPinnedCard(cardIdRef.current);
+      clearPinRef.current(cardIdRef.current);
     };
   }, []);
 
   useEffect(() => {
     if (phase?.kind !== "filling") return;
     const { origin, score } = phase;
+    let cancelled = false;
     const timer = window.setTimeout(() => {
-      if (!score.passed) {
-        resetModuleProgress(selectedRef.current, cardIdRef.current);
-      }
-      const next: Phase = { kind: "result", origin, score };
-      phaseRef.current = next;
-      setPhase(next);
+      void (async () => {
+        if (!score.passed) {
+          const ok = await resetRef.current(selectedRef.current, cardIdRef.current);
+          if (cancelled) return;
+          if (!ok) {
+            startedFor.current = null;
+            phaseRef.current = null;
+            setPhase(null);
+            return;
+          }
+        }
+        if (cancelled) return;
+        const next: Phase = { kind: "result", origin, score };
+        phaseRef.current = next;
+        setPhase(next);
+      })();
     }, MODULE_RESULT_DELAY_MS);
-    return () => window.clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [phase]);
 
   const destination = theoryAdvance(
@@ -156,12 +176,15 @@ export function useCardAdvance({
       run: (origin) => {
         if (startedFor.current === cardId) return;
         startedFor.current = cardId;
-        const score = countModuleFirstTries(
-          selected,
-          getFirstAttemptSnapshot(),
-        );
-        finishCard(cardId);
-        show({ kind: "filling", origin, score });
+        void (async () => {
+          const ok = await finishCard(cardId);
+          if (!ok) {
+            startedFor.current = null;
+            return;
+          }
+          const score = countModuleFirstTries(selected, firstCleanRef.current);
+          show({ kind: "filling", origin, score });
+        })();
       },
     };
   } else if (destination?.completesTopic) {
@@ -173,14 +196,20 @@ export function useCardAdvance({
       run: (origin) => {
         if (startedFor.current === cardId) return;
         startedFor.current = cardId;
-        finishCard(cardId);
-        show({
-          kind: "next",
-          href,
-          label: nextLabel,
-          origin,
-          transitionTypes: drillForward,
-        });
+        void (async () => {
+          const ok = await finishCard(cardId);
+          if (!ok) {
+            startedFor.current = null;
+            return;
+          }
+          show({
+            kind: "next",
+            href,
+            label: nextLabel,
+            origin,
+            transitionTypes: drillForward,
+          });
+        })();
       },
     };
   } else if (destination) {
@@ -189,6 +218,8 @@ export function useCardAdvance({
       label: copy.continue,
       tone: "continue",
       run: () => {
+        if (startedFor.current === cardId) return;
+        startedFor.current = cardId;
         markTopicProgressMotion({
           fromIndex: cardIndex,
           toIndex: cardIndex + 1,
@@ -196,8 +227,14 @@ export function useCardAdvance({
           cardCount: topic.cards.length,
           lastFinished: lastCardFinished(topic, finished),
         });
-        finishCard(cardId);
-        router.push(href, { transitionTypes: cardForward });
+        void (async () => {
+          const ok = await finishCard(cardId);
+          if (!ok) {
+            startedFor.current = null;
+            return;
+          }
+          router.push(href, { transitionTypes: cardForward });
+        })();
       },
     };
   }

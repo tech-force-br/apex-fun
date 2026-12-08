@@ -1,9 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { compileFailTests } from "@/lib/compile-fail-tests";
 import {
-  curriculum,
   emptyLocalizedText,
   getCard,
   getModule,
@@ -62,8 +60,23 @@ export type ExerciseDraft = Omit<ExerciseCard, "id">;
 export type CardDraft = TheoryDraft | ExerciseDraft;
 
 const listeners = new Set<() => void>();
-let snapshot: CurriculumModule[] = curriculum;
-let compileFailSnapshot: CompileFailTest[] = compileFailTests;
+const emptyModules: CurriculumModule[] = [];
+const emptyCompileFails: CompileFailTest[] = [];
+let snapshot: CurriculumModule[] = emptyModules;
+let compileFailSnapshot: CompileFailTest[] = emptyCompileFails;
+let installedFrom: CurriculumModule[] | null = null;
+
+/** Copies a Supabase load into the tab store. Same input does not reset later edits. */
+export function ensureCurriculum(
+  modules: CurriculumModule[],
+  tests: CompileFailTest[],
+) {
+  if (installedFrom === modules) return;
+  snapshot = structuredClone(modules);
+  compileFailSnapshot = structuredClone(tests);
+  installedFrom = modules;
+  notify();
+}
 
 function notify() {
   for (const listener of listeners) listener();
@@ -90,7 +103,7 @@ export function getCurriculumSnapshot() {
 }
 
 export function getCurriculumServerSnapshot() {
-  return curriculum;
+  return emptyModules;
 }
 
 export function useCurriculumModules() {
@@ -106,7 +119,7 @@ export function getCompileFailSnapshot() {
 }
 
 export function getCompileFailServerSnapshot() {
-  return compileFailTests;
+  return emptyCompileFails;
 }
 
 export function useCompileFailTests() {

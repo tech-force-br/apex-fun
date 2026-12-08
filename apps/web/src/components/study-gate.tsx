@@ -4,9 +4,9 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale } from "@/components/locale-provider";
 import { useUnlockAll } from "@/lib/student-view";
-import { getCard, getModule, getTopic } from "@/lib/curriculum";
-import { useCurriculumModules } from "@/lib/curriculum-store";
+import { getCard, getModule, getTopic, type CurriculumModule } from "@/lib/curriculum";
 import { chromeCopy } from "@/lib/locale";
+import { studyCopy } from "@/lib/study-copy";
 import {
   resolveStudyTarget,
   type StudyDepth,
@@ -32,13 +32,25 @@ export function StudyPending() {
   );
 }
 
-export function useStudyGate(ids: {
-  moduleId: string;
-  topicId?: string;
-  cardId?: string;
-}): StudyGate {
+export function StudyCurriculumError() {
+  const { locale } = useLocale();
+
+  return (
+    <main className="relative flex flex-1 items-center justify-center px-6 py-12">
+      <p className="text-sm text-muted">{studyCopy[locale].loadFailed}</p>
+    </main>
+  );
+}
+
+export function useStudyGate(
+  modules: CurriculumModule[],
+  ids: {
+    moduleId: string;
+    topicId?: string;
+    cardId?: string;
+  },
+): StudyGate {
   const router = useRouter();
-  const modules = useCurriculumModules();
   const finished = useFinishedCards();
   const pinnedCardId = usePinnedCardId();
   const unlockAll = useUnlockAll();
