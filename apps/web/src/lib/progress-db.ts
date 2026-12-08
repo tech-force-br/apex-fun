@@ -1,3 +1,5 @@
+import { allParsed, embedded, isRecord, text, whole } from "@/lib/db-row";
+import { moduleFirstTryScore, moduleScorePercent, type ModuleScore } from "@/lib/module-score";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import {
@@ -5,6 +7,11 @@ import {
   type SavedExercise,
   type SavedProgress,
 } from "@/lib/progress-types";
+
+export type ModuleSettle = {
+  wiped: boolean;
+  score: ModuleScore;
+};
 
 type Caller = { id: string; admin: boolean };
 
@@ -14,26 +21,8 @@ type TopicCards = {
   cards: { id: string; sortOrder: number }[];
 };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function asText(value: unknown) {
-  return typeof value === "string" && value.length > 0 ? value : null;
-}
-
-function asWhole(value: unknown) {
-  return typeof value === "number" && Number.isInteger(value) ? value : null;
-}
-
 function asBool(value: unknown) {
   return typeof value === "boolean" ? value : null;
-}
-
-function asList(value: unknown): unknown[] {
-  if (Array.isArray(value)) return value;
-  if (isRecord(value)) return [value];
-  return [];
 }
 
 async function caller(): Promise<Caller | null> {
@@ -56,21 +45,21 @@ async function caller(): Promise<Caller | null> {
 
 function readTopic(value: unknown): TopicCards | null {
   if (!isRecord(value)) return null;
-  const id = asText(value.id);
-  const sortOrder = asWhole(value.sort_order);
+  const id = text(value.id);
+  const sortOrder = whole(value.sort_order);
   if (!id || sortOrder == null) return null;
-  const cards = asList(value.cards);
-  const parsed = cards
-    .map((card) => {
+  const cards = allParsed(
+    embedded(value.cards).map((card) => {
       if (!isRecord(card)) return null;
-      const cardId = asText(card.id);
-      const cardOrder = asWhole(card.sort_order);
+      const cardId = text(card.id);
+      const cardOrder = whole(card.sort_order);
       if (!cardId || cardOrder == null) return null;
       return { id: cardId, sortOrder: cardOrder };
-    })
-    .filter((card) => card != null)
-    .sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id));
-  return { id, sortOrder, cards: parsed };
+    }),
+  );
+  if (!cards) return null;
+  cards.sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id));
+  return { id, sortOrder, cards };
 }
 
 async function moduleTopics(moduleId: string): Promise<TopicCards[] | null> {
@@ -81,10 +70,10 @@ async function moduleTopics(moduleId: string): Promise<TopicCards[] | null> {
     .select("id, sort_order, cards(id, sort_order)")
     .eq("module_id", moduleId);
   if (error || !Array.isArray(data)) return null;
-  return data
-    .map(readTopic)
-    .filter((topic) => topic != null)
-    .sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id));
+  const topics = allParsed(data.map(readTopic));
+  if (!topics) return null;
+  topics.sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id));
+  return topics;
 }
 
 async function finishedIds(userId: string, cardIds: string[]) {
@@ -100,7 +89,7 @@ async function finishedIds(userId: string, cardIds: string[]) {
   const finished = new Set<string>();
   for (const row of data) {
     if (!isRecord(row)) return null;
-    const cardId = asText(row.card_id);
+    const cardId = text(row.card_id);
     if (!cardId || row.finished !== true) continue;
     finished.add(cardId);
   }
@@ -151,9 +140,9 @@ async function cardPlace(cardId: string): Promise<CardPlace | null> {
     .maybeSingle();
   if (error || !isRecord(data)) return null;
   const type = data.card_type === "theory" || data.card_type === "exercise" ? data.card_type : null;
-  const topicId = asText(data.topic_id);
-  const topic = asList(data.topics)[0];
-  const moduleId = isRecord(topic) ? asText(topic.module_id) : null;
+  const topicId = text(data.topic_id);
+  const topic = embedded(data.topics)[0];
+  const moduleId = isRecord(topic) ? text(topic.module_id) : null;
   if (!type || !topicId || !moduleId) return null;
   return { moduleId, topicId, type };
 }
@@ -164,7 +153,7 @@ function readSaved(data: unknown, topics: unknown): SavedProgress | null {
   const exercises: SavedExercise[] = [];
   for (const row of data) {
     if (!isRecord(row)) return null;
-    const cardId = asText(row.card_id);
+    const cardId = text(row.card_id);
     const finishedCard = row.finished === true;
     if (!cardId) return null;
     if (finishedCard) finished.push(cardId);
@@ -178,8 +167,8 @@ function readSaved(data: unknown, topics: unknown): SavedProgress | null {
   const reached: SavedProgress["reached"] = [];
   for (const row of topics) {
     if (!isRecord(row)) return null;
-    const topicId = asText(row.topic_id);
-    const index = asWhole(row.reached_index);
+    const topicId = text(row.topic_id);
+    const index = whole(row.reached_index);
     if (!topicId || index == null || index < 0) return null;
     reached.push({ topicId, index });
   }
@@ -252,7 +241,7 @@ export async function saveExerciseRun(
   if (!isRecord(existing)) return null;
   const alreadyPassed = existing.passed === true;
   const firstRunClean = existing.first_run_clean === true;
-  const attempts = asWhole(existing.attempt_count);
+  const attempts = whole(existing.attempt_count);
   if (attempts == null) return null;
   const nextPassed = alreadyPassed || passed;
   const nextCode = passed
@@ -348,7 +337,7 @@ export async function reachSavedTopic(
     .eq("topic_id", topicId)
     .maybeSingle();
   if (readError) return null;
-  const current = isRecord(existing) ? asWhole(existing.reached_index) : null;
+  const current = isRecord(existing) ? whole(existing.reached_index) : null;
   if (current != null && next <= current) return current;
   if (current == null) {
     const { error } = await service.from("topic_progress").insert({
@@ -368,30 +357,59 @@ export async function reachSavedTopic(
   return next;
 }
 
-/** Deletes this student's rows for one module. */
-export async function resetSavedModule(moduleId: string): Promise<boolean> {
+function readTopicScore(value: unknown) {
+  if (!isRecord(value)) return null;
+  const topicId = text(value.topicId);
+  const en = text(value.nameEn);
+  const pt = text(value.namePtBr);
+  const total = whole(value.total);
+  const clean = whole(value.clean);
+  if (
+    !topicId ||
+    en == null ||
+    pt == null ||
+    total == null ||
+    total < 1 ||
+    clean == null ||
+    clean < 0 ||
+    clean > total
+  ) {
+    return null;
+  }
+  return {
+    topicId,
+    names: { en, "pt-BR": pt },
+    total,
+    clean,
+    percent: moduleScorePercent(clean, total),
+  };
+}
+
+function readSettle(value: unknown): ModuleSettle | null {
+  if (!isRecord(value) || typeof value.wiped !== "boolean") return null;
+  const total = whole(value.total);
+  const clean = whole(value.clean);
+  if (total == null || total < 0 || clean == null || clean < 0 || clean > total) return null;
+  const topics = allParsed(embedded(value.topics).map(readTopicScore));
+  if (!topics) return null;
+  const score: ModuleScore = { ...moduleFirstTryScore(clean, total), topics };
+  if (value.passed !== score.passed) return null;
+  return { wiped: value.wiped, score };
+}
+
+/**
+ * Last card of the last topic.
+ * One transaction finishes the card, or deletes the module's rows.
+ */
+export async function settleSavedModule(cardId: string): Promise<ModuleSettle | null> {
   const who = await caller();
   const service = createServiceClient();
-  if (!who || !service || moduleId.length === 0) return false;
-  const topics = await moduleTopics(moduleId);
-  if (!topics) return false;
-  const cardIds = topics.flatMap((topic) => topic.cards.map((card) => card.id));
-  const topicIds = topics.map((topic) => topic.id);
-  if (cardIds.length > 0) {
-    const { error } = await service
-      .from("progress")
-      .delete()
-      .eq("user_id", who.id)
-      .in("card_id", cardIds);
-    if (error) return false;
-  }
-  if (topicIds.length > 0) {
-    const { error } = await service
-      .from("topic_progress")
-      .delete()
-      .eq("user_id", who.id)
-      .in("topic_id", topicIds);
-    if (error) return false;
-  }
-  return true;
+  if (!who || !service) return null;
+  const { data, error } = await service.rpc("settle_module_continue", {
+    p_user_id: who.id,
+    p_card_id: cardId,
+    p_admin: who.admin,
+  });
+  if (error || data == null) return null;
+  return readSettle(data);
 }

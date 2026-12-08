@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState, useSyncExternalStore } from "react";
+import { useRef, useState } from "react";
 import { AdminCardForm } from "@/components/admin-card-form";
 import { AdminCompileFailForm } from "@/components/admin-compile-fail-form";
 import {
@@ -30,11 +30,9 @@ import {
   removeTopic,
   updateCard,
   updateModule,
-  ensureCurriculum,
-  getCompileFailSnapshot,
-  getCurriculumSnapshot,
-  subscribeCurriculum,
   updateTopic,
+  useCompileFailTests,
+  useCurriculumModules,
   type SaveIssue,
   type StoreResult,
 } from "@/lib/curriculum-store";
@@ -56,21 +54,8 @@ export function AdminView({
 }) {
   const { locale } = useLocale();
   const copy = adminCopy[locale];
-  if (typeof window !== "undefined") {
-    ensureCurriculum(initialModules, initialCompileFails);
-  }
-  const serverModules = useCallback(() => initialModules, [initialModules]);
-  const serverCompileFails = useCallback(() => initialCompileFails, [initialCompileFails]);
-  const modules = useSyncExternalStore(
-    subscribeCurriculum,
-    getCurriculumSnapshot,
-    serverModules,
-  );
-  const compileFail = useSyncExternalStore(
-    subscribeCurriculum,
-    getCompileFailSnapshot,
-    serverCompileFails,
-  );
+  const modules = useCurriculumModules(initialModules);
+  const compileFail = useCompileFailTests(initialCompileFails);
   const [selection, setSelection] = useState<AdminSelection>({ kind: "pick" });
   const [issues, setIssues] = useState<SaveIssue[]>([]);
   const [saved, setSaved] = useState(false);

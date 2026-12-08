@@ -8,9 +8,10 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import type { ModuleScore } from "@/lib/module-score";
 import {
   saveFinishedCard,
-  saveModuleReset,
+  saveModuleSettle,
   saveReachedTopic,
 } from "@/lib/progress-actions";
 import type { SavedExercise, SavedProgress } from "@/lib/progress-types";
@@ -34,10 +35,10 @@ type ProgressState = {
 type ProgressActions = {
   finish: (cardId: string) => Promise<boolean>;
   reach: (topicId: string, index: number) => Promise<void>;
-  reset: (
+  settleModule: (
     module: { id: string; topics: { id: string; cards: { id: string }[] }[] },
-    pinCardId: string | null,
-  ) => Promise<boolean>;
+    cardId: string,
+  ) => Promise<ModuleScore | null>;
   noteExercise: (saved: SavedExercise) => void;
   clearPin: (cardId: string) => void;
 };
@@ -97,28 +98,37 @@ export function StudyProgressProvider({
     });
   }, []);
 
-  const reset = useCallback(
+  const settleModule = useCallback(
     async (
       module: { id: string; topics: { id: string; cards: { id: string }[] }[] },
-      pinCardId: string | null,
+      cardId: string,
     ) => {
-      const ok = await saveModuleReset(module.id);
-      if (!ok) return false;
-      const cardIds = module.topics.flatMap((topic) => topic.cards.map((card) => card.id));
-      clearModuleEditorDrafts(cardIds);
-      const topicIds = new Set(module.topics.map((topic) => topic.id));
-      const dropped = new Set(cardIds);
-      setState((current) => ({
-        finished: new Set([...current.finished].filter((id) => !dropped.has(id))),
-        reached: new Map([...current.reached].filter(([id]) => !topicIds.has(id))),
-        firstClean: new Map([...current.firstClean].filter(([id]) => !dropped.has(id))),
-        passingCode: new Map(
-          [...current.passingCode].filter(([id]) => !dropped.has(id)),
-        ),
-        passed: new Set([...current.passed].filter((id) => !dropped.has(id))),
-        pinnedCardId: pinCardId,
-      }));
-      return true;
+      const outcome = await saveModuleSettle(cardId);
+      if (!outcome) return null;
+      if (outcome.wiped) {
+        const cardIds = module.topics.flatMap((topic) => topic.cards.map((card) => card.id));
+        clearModuleEditorDrafts(cardIds);
+        const topicIds = new Set(module.topics.map((topic) => topic.id));
+        const dropped = new Set(cardIds);
+        setState((current) => ({
+          finished: new Set([...current.finished].filter((id) => !dropped.has(id))),
+          reached: new Map([...current.reached].filter(([id]) => !topicIds.has(id))),
+          firstClean: new Map([...current.firstClean].filter(([id]) => !dropped.has(id))),
+          passingCode: new Map(
+            [...current.passingCode].filter(([id]) => !dropped.has(id)),
+          ),
+          passed: new Set([...current.passed].filter((id) => !dropped.has(id))),
+          pinnedCardId: cardId,
+        }));
+      } else {
+        setState((current) => {
+          if (current.finished.has(cardId)) return current;
+          const finished = new Set(current.finished);
+          finished.add(cardId);
+          return { ...current, finished };
+        });
+      }
+      return outcome.score;
     },
     [],
   );
@@ -142,8 +152,8 @@ export function StudyProgressProvider({
   }, []);
 
   const actions = useMemo<ProgressActions>(
-    () => ({ finish, reach, reset, noteExercise, clearPin }),
-    [finish, reach, reset, noteExercise, clearPin],
+    () => ({ finish, reach, settleModule, noteExercise, clearPin }),
+    [finish, reach, settleModule, noteExercise, clearPin],
   );
 
   return (

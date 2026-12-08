@@ -64,18 +64,24 @@ const emptyModules: CurriculumModule[] = [];
 const emptyCompileFails: CompileFailTest[] = [];
 let snapshot: CurriculumModule[] = emptyModules;
 let compileFailSnapshot: CompileFailTest[] = emptyCompileFails;
-let installedFrom: CurriculumModule[] | null = null;
+let adoptedModules: CurriculumModule[] | null = null;
+let adoptedTests: CompileFailTest[] | null = null;
 
-/** Copies a Supabase load into the tab store. Same input does not reset later edits. */
-export function ensureCurriculum(
-  modules: CurriculumModule[],
-  tests: CompileFailTest[],
-) {
-  if (installedFrom === modules) return;
+/**
+ * Copies a Supabase load into the tab store.
+ * The same array does not reset later edits. This does not notify:
+ * the hook that adopts the load reads the snapshot in this render.
+ */
+function adoptModules(modules: CurriculumModule[]) {
+  if (adoptedModules === modules) return;
   snapshot = structuredClone(modules);
+  adoptedModules = modules;
+}
+
+function adoptTests(tests: CompileFailTest[]) {
+  if (adoptedTests === tests) return;
   compileFailSnapshot = structuredClone(tests);
-  installedFrom = modules;
-  notify();
+  adoptedTests = tests;
 }
 
 function notify() {
@@ -91,42 +97,38 @@ function cloneCurriculum() {
   return structuredClone(snapshot);
 }
 
-export function subscribeCurriculum(onStoreChange: () => void) {
+function subscribeCurriculum(onStoreChange: () => void) {
   listeners.add(onStoreChange);
   return () => {
     listeners.delete(onStoreChange);
   };
 }
 
-export function getCurriculumSnapshot() {
+function getCurriculumSnapshot() {
   return snapshot;
 }
 
-export function getCurriculumServerSnapshot() {
-  return emptyModules;
-}
-
-export function useCurriculumModules() {
-  return useSyncExternalStore(
-    subscribeCurriculum,
-    getCurriculumSnapshot,
-    getCurriculumServerSnapshot,
-  );
-}
-
-export function getCompileFailSnapshot() {
+function getCompileFailSnapshot() {
   return compileFailSnapshot;
 }
 
-export function getCompileFailServerSnapshot() {
-  return emptyCompileFails;
+export function useCurriculumModules(initial?: CurriculumModule[]) {
+  if (initial) adoptModules(initial);
+  const server = initial ?? adoptedModules ?? emptyModules;
+  return useSyncExternalStore(
+    subscribeCurriculum,
+    getCurriculumSnapshot,
+    () => server,
+  );
 }
 
-export function useCompileFailTests() {
+export function useCompileFailTests(initial?: CompileFailTest[]) {
+  if (initial) adoptTests(initial);
+  const server = initial ?? adoptedTests ?? emptyCompileFails;
   return useSyncExternalStore(
     subscribeCurriculum,
     getCompileFailSnapshot,
-    getCompileFailServerSnapshot,
+    () => server,
   );
 }
 

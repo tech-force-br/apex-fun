@@ -145,7 +145,7 @@ export function resolveStudyTarget(args: {
  * When that current card is not last, Continue opens the next card.
  * The last card of an earlier topic completes that topic. The button after
  * that click opens the doing card of the next topic. `nextLabel` is that button's text.
- * The last card of the last topic fills the bar and plays confetti, then opens the module result modal.
+ * The last card of the last topic writes the module outcome, then fills the bar and plays confetti, then opens the module result modal.
  * The button before the click still says Continue.
  * Once the last card is finished, no card shows Continue.
  */

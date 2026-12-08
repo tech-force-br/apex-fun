@@ -4,6 +4,7 @@ import type {
   HiddenTest,
   ModuleStatus,
 } from "@/lib/curriculum";
+import { allParsed, embedded, isRecord, text, whole } from "@/lib/db-row";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 
@@ -104,25 +105,6 @@ export type ScoredExerciseResult =
   | { ok: true; exercise: ScoredExercise }
   | { ok: false; reason: "missing" | "unavailable" };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value != null && typeof value === "object" && !Array.isArray(value);
-}
-
-function text(value: unknown) {
-  return typeof value === "string" ? value : null;
-}
-
-function whole(value: unknown) {
-  return typeof value === "number" && Number.isInteger(value) ? value : null;
-}
-
-/** A to-one embed is an object. A to-many embed is an array. */
-function embedded(value: unknown): unknown[] {
-  if (Array.isArray(value)) return value;
-  if (isRecord(value)) return [value];
-  return [];
-}
-
 function byOrder(a: { sortOrder: number; id: string }, b: { sortOrder: number; id: string }) {
   return a.sortOrder - b.sortOrder || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
@@ -169,12 +151,9 @@ function exerciseCard(row: Record<string, unknown>, includeChecks: boolean) {
   const pt = text(exercise.prompt_pt_br);
   if (en == null || pt == null) return null;
   const hiddenTests = includeChecks
-    ? embedded(exercise.hidden_tests)
-        .map(readHiddenTest)
-        .filter((item) => item != null)
-        .sort(byOrder)
-        .map((item) => item.test)
+    ? parsedTests(exercise.hidden_tests)
     : [];
+  if (!hiddenTests) return null;
   return {
     sortOrder,
     id,
@@ -200,12 +179,16 @@ function readTopic(value: unknown, includeChecks: boolean) {
   const sortOrder = whole(value.sort_order);
   const topicNames = names(value);
   if (!id || sortOrder == null || !topicNames) return null;
-  const cards = embedded(value.cards)
-    .map((card) => readCard(card, includeChecks))
-    .filter((card) => card != null)
-    .sort(byOrder)
-    .map((card) => card.card);
-  return { sortOrder, id, topic: { id, names: topicNames, cards } };
+  const cards = allParsed(
+    embedded(value.cards).map((card) => readCard(card, includeChecks)),
+  );
+  if (!cards) return null;
+  cards.sort(byOrder);
+  return {
+    sortOrder,
+    id,
+    topic: { id, names: topicNames, cards: cards.map((card) => card.card) },
+  };
 }
 
 function readModule(
@@ -218,24 +201,23 @@ function readModule(
   const status = moduleStatus(value.status);
   const moduleNames = names(value);
   if (!id || sortOrder == null || !status || !moduleNames) return null;
-  const topics = embedded(value.topics)
-    .map((topic) => readTopic(topic, includeChecks))
-    .filter((topic) => topic != null)
-    .sort(byOrder)
-    .map((topic) => topic.topic);
+  const topics = allParsed(
+    embedded(value.topics).map((topic) => readTopic(topic, includeChecks)),
+  );
+  if (!topics) return null;
+  topics.sort(byOrder);
   return {
     sortOrder,
     id,
-    module: { id, names: moduleNames, status, topics },
+    module: { id, names: moduleNames, status, topics: topics.map((topic) => topic.topic) },
   };
 }
 
 function readModules(data: unknown[], includeChecks: boolean) {
-  return data
-    .map((item) => readModule(item, includeChecks))
-    .filter((item) => item != null)
-    .sort(byOrder)
-    .map((item) => item.module);
+  const modules = allParsed(data.map((item) => readModule(item, includeChecks)));
+  if (!modules) return null;
+  modules.sort(byOrder);
+  return modules.map((item) => item.module);
 }
 
 /** Modules, topics, and cards for a signed-in student. Checks stay out of this payload. */
@@ -246,7 +228,9 @@ export async function loadStudyCurriculum(): Promise<
     const supabase = await createClient();
     const { data, error } = await supabase.from("modules").select(STUDENT_CURRICULUM);
     if (error || !Array.isArray(data)) return { ok: false };
-    return { ok: true, modules: readModules(data, false) };
+    const modules = readModules(data, false);
+    if (!modules) return { ok: false };
+    return { ok: true, modules };
   } catch {
     return { ok: false };
   }
@@ -272,12 +256,15 @@ export async function loadOwnerCurriculum(): Promise<
     ) {
       return { ok: false };
     }
-    const compileFailTests = embedded(compileResult.data)
-      .map(readCompileFail)
-      .filter((item) => item != null)
-      .sort(byOrder)
-      .map((item) => item.test);
-    return { ok: true, modules: readModules(modulesResult.data, true), compileFailTests };
+    const modules = readModules(modulesResult.data, true);
+    const compileFails = allParsed(embedded(compileResult.data).map(readCompileFail));
+    if (!modules || !compileFails) return { ok: false };
+    compileFails.sort(byOrder);
+    return {
+      ok: true,
+      modules,
+      compileFailTests: compileFails.map((item) => item.test),
+    };
   } catch {
     return { ok: false };
   }
@@ -304,11 +291,11 @@ function readHiddenTest(value: unknown) {
   if (!id || sortOrder == null || checkApex == null || en == null || pt == null || previewCode == null) {
     return null;
   }
-  const replacements = embedded(value.value_replacements)
-    .map(readReplacement)
-    .filter((item) => item != null)
-    .sort(byOrder)
-    .map((item) => item.replacement);
+  const replacements = allParsed(
+    embedded(value.value_replacements).map(readReplacement),
+  );
+  if (!replacements) return null;
+  replacements.sort(byOrder);
   return {
     sortOrder,
     id,
@@ -317,9 +304,16 @@ function readHiddenTest(value: unknown) {
       checkApex,
       messages: { en, "pt-BR": pt },
       previewCode,
-      replacements,
+      replacements: replacements.map((item) => item.replacement),
     },
   };
+}
+
+function parsedTests(value: unknown) {
+  const tests = allParsed(embedded(value).map(readHiddenTest));
+  if (!tests) return null;
+  tests.sort(byOrder);
+  return tests.map((item) => item.test);
 }
 
 function readCompileFail(value: unknown) {
@@ -366,16 +360,15 @@ export async function loadScoredExercise(cardId: string): Promise<ScoredExercise
 
   const exerciseRow = exercise as unknown;
   if (!isRecord(exerciseRow)) return { ok: false, reason: "unavailable" };
-  const hiddenTests = embedded(exerciseRow.hidden_tests)
-    .map(readHiddenTest)
-    .filter((item) => item != null)
-    .sort(byOrder)
-    .map((item) => item.test);
-  const compileFailTests = embedded(compileRows)
-    .map(readCompileFail)
-    .filter((item) => item != null)
-    .sort(byOrder)
-    .map((item) => item.test);
-
-  return { ok: true, exercise: { hiddenTests, compileFailTests } };
+  const hiddenTests = parsedTests(exerciseRow.hidden_tests);
+  const compileFails = allParsed(embedded(compileRows).map(readCompileFail));
+  if (!hiddenTests || !compileFails) return { ok: false, reason: "unavailable" };
+  compileFails.sort(byOrder);
+  return {
+    ok: true,
+    exercise: {
+      hiddenTests,
+      compileFailTests: compileFails.map((item) => item.test),
+    },
+  };
 }

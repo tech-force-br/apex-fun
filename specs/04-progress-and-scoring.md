@@ -43,15 +43,15 @@ On restart:
 - Treat the module as if for the first time
 - Wipe finished cards, first-try records, progress bars, saved passing code, and this device's exercise drafts for that module
 - That wipe deletes the account's `progress` rows for the module's cards and its `topic_progress` rows
-- The reset happens when the modal opens, before the student leaves the card
+- The wipe is the same Continue write that decided the miss. It runs before the bar eases, and it does not leave the last card finished
 - The open card stays on screen until the student leaves it. That hold is not saved. A reload follows the wiped rows
 - Mixed review order stays the same
 
 ## Results modal
 
-On that Continue click, the topic bar eases to 100% and confetti plays from the Continue button. This happens on a pass and on a miss. The results modal opens after that fill has started, about 500ms later, the same time as the bar ease. The page stays on the card until the student leaves it.
+Continue on the last card of the last topic is one write. The write marks that card finished when the 90% line is met. When it is not, the same write deletes the module's rows and does not leave the card finished. After that write succeeds, the topic bar eases to 100% and confetti plays from the Continue button. This happens on a pass and on a miss. The results modal opens after that fill has started, about 500ms later, the same time as the bar ease. The page stays on the card until the student leaves it.
 
-The reset happens when the modal opens, before the student leaves the card. Until the student leaves, the topic bar stays at 100% on that card.
+Until the student leaves, the topic bar stays at 100% on that card. A reload follows the rows from that write.
 
 The modal shows:
 
@@ -65,7 +65,7 @@ It does **not** list which exercises were not clean.
   - Home, with a house icon, in the darker blue `#032d60`. It opens the module list.
   - Share, with a share icon, in the normal blue `#0176d3`, at the far right. It does nothing yet. Sharing is not wired.
   - An X at the top right. It closes the modal and stays on the card.
-- **Miss** → the modal says this module starts again. The title uses `#ba0517`. The restart above runs when the modal opens. Confetti has already played. The modal has:
+- **Miss** → the modal says this module starts again. The title uses `#ba0517`. The restart above already ran in the Continue write. Confetti has already played. The modal has:
   - Home, with a house icon, in the darker blue `#032d60`. It opens the module list.
   - Restart, with a restart icon, in the normal blue `#0176d3`, at the far right. It opens this module’s topic list.
   - An X at the top right. It closes the modal and stays on the card. Continue does not come back. The bar stays at 100% until the student leaves.
@@ -90,7 +90,7 @@ It does **not** list which exercises were not clean.
 
 - The account saves finished cards, exercise scores, passing code, and the furthest card reached in each topic. See [12-data-model.md](12-data-model.md).
 - A draft is local storage on this device, one entry per exercise card. The key is the card id. It is written after typing has stopped for 5 seconds. A pass removes that card's entry. A reload restores the last saved draft. The account does not keep it. This draft is the only student work kept in the browser.
-- Continue on a theory card writes that card's progress row. A scored Run writes the exercise row. Continue after a pass marks that exercise finished. The browser cannot write these rows. A restart deletes that module's rows through a server action.
+- Continue on a theory card writes that card's progress row. A scored Run writes the exercise row. Continue after a pass marks that exercise finished. Continue on the last card of the last topic is the one write above: it finishes that card, or it deletes the module's rows. The browser cannot write these rows.
 - The open page shows the rows it loaded. After a write succeeds, it shows the saved row. A reload reads the account again.
 - Progress on the account is tied to the student.
 

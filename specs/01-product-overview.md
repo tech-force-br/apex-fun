@@ -38,7 +38,7 @@ Teach Apex fundamentals with little theory and many small, checked exercises.
 3. Read theory cards in order.
 4. Type exercises in order. Each one must pass before the next card unlocks.
 5. Finish mixed review.
-6. Finish the last card. The topic bar fills to 100% and confetti plays, then a modal shows the 90% result and each topic’s percent. 90% or higher completes the module. When that modal opens, confetti falls from the top of the screen to the bottom. On a pass and on a miss, Home opens the module list and an X closes the modal and stays on the card. On a pass, Share sits at the far right and does nothing yet. Under 90% resets the module when the modal opens. Restart opens that module’s topic list.
+6. Finish the last card. That write finishes the module or resets it. The topic bar then fills to 100% and confetti plays, then a modal shows the 90% result and each topic’s percent. 90% or higher completes the module. When that modal opens, confetti falls from the top of the screen to the bottom. On a pass and on a miss, Home opens the module list and an X closes the modal and stays on the card. On a pass, Share sits at the far right and does nothing yet. Under 90% resets the module in that Continue write, before the fill starts. Restart opens that module’s topic list.
 
 ## What the owner does
 
