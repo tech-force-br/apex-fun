@@ -62,20 +62,6 @@ function readTopic(value: unknown): TopicCards | null {
   return { id, sortOrder, cards };
 }
 
-async function moduleTopics(moduleId: string): Promise<TopicCards[] | null> {
-  const service = createServiceClient();
-  if (!service) return null;
-  const { data, error } = await service
-    .from("topics")
-    .select("id, sort_order, cards(id, sort_order)")
-    .eq("module_id", moduleId);
-  if (error || !Array.isArray(data)) return null;
-  const topics = allParsed(data.map(readTopic));
-  if (!topics) return null;
-  topics.sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id));
-  return topics;
-}
-
 async function finishedIds(userId: string, cardIds: string[]) {
   const service = createServiceClient();
   if (!service) return null;
@@ -94,34 +80,6 @@ async function finishedIds(userId: string, cardIds: string[]) {
     finished.add(cardId);
   }
   return finished;
-}
-
-function topicComplete(topic: TopicCards, finished: ReadonlySet<string>) {
-  return (
-    topic.cards.length > 0 && topic.cards.every((card) => finished.has(card.id))
-  );
-}
-
-/**
- * A student can finish only the first unfinished card of the current topic.
- * The owner can finish the first unfinished card of any topic.
- * A card that is already finished stays finished.
- */
-function finishAllowed(
-  topics: TopicCards[],
-  topicId: string,
-  cardId: string,
-  finished: ReadonlySet<string>,
-  admin: boolean,
-) {
-  const topicIndex = topics.findIndex((topic) => topic.id === topicId);
-  const topic = topics[topicIndex];
-  if (!topic) return false;
-  if (finished.has(cardId)) return true;
-  const firstOpen = topic.cards.findIndex((card) => !finished.has(card.id));
-  if (firstOpen < 0 || topic.cards[firstOpen]?.id !== cardId) return false;
-  if (admin) return true;
-  return topics.slice(0, topicIndex).every((earlier) => topicComplete(earlier, finished));
 }
 
 type CardPlace = {
@@ -267,39 +225,20 @@ export async function saveExerciseRun(
   };
 }
 
-/** Continue finishes a theory card, or a passed exercise. */
+/**
+ * Continue finishes a theory card, or a passed exercise.
+ * One database call checks the locks and writes the row.
+ */
 export async function finishSavedCard(cardId: string): Promise<boolean> {
   const who = await caller();
   const service = createServiceClient();
   if (!who || !service) return false;
-  const place = await cardPlace(cardId);
-  if (!place) return false;
-  const topics = await moduleTopics(place.moduleId);
-  if (!topics) return false;
-  const cardIds = topics.flatMap((topic) => topic.cards.map((card) => card.id));
-  const finished = await finishedIds(who.id, cardIds);
-  if (!finished) return false;
-  if (!finishAllowed(topics, place.topicId, cardId, finished, who.admin)) return false;
-  if (finished.has(cardId)) return true;
-
-  if (place.type === "theory") {
-    const { error } = await service.from("progress").insert({
-      user_id: who.id,
-      card_id: cardId,
-      finished: true,
-    });
-    if (!error) return true;
-    return error.code === "23505";
-  }
-
-  const { data, error } = await service
-    .from("progress")
-    .update({ finished: true })
-    .eq("user_id", who.id)
-    .eq("card_id", cardId)
-    .eq("passed", true)
-    .select("card_id");
-  return !error && Array.isArray(data) && data.length > 0;
+  const { data, error } = await service.rpc("finish_card", {
+    p_user_id: who.id,
+    p_card_id: cardId,
+    p_admin: who.admin,
+  });
+  return !error && data === true;
 }
 
 /** Raises the furthest card index in a topic. A lower index does not stick. */
