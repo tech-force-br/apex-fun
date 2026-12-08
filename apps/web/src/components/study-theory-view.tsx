@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { drillBack, StudyLessonTransition } from "@/components/study-drill-transition";
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
+import { ButtonLabel } from "@/components/check-result";
 import { CodeEditor } from "@/components/code-editor";
 import { useLocale } from "@/components/locale-provider";
 import {
@@ -19,26 +21,59 @@ import type { Locale } from "@/lib/locale";
 import { studyCopy } from "@/lib/study-copy";
 
 const continueClass =
-  "pointer-events-auto max-w-full cursor-pointer rounded-md bg-accent px-4 py-2.5 text-left text-sm font-bold text-white hover:bg-[#014486]";
+  "max-w-full cursor-pointer rounded-md bg-accent px-4 py-2.5 text-left text-sm font-bold text-white hover:bg-[#014486]";
 
 const nextTopicClass =
-  "pointer-events-auto max-w-full cursor-pointer rounded-md border border-accent bg-white px-4 py-2.5 text-left text-sm font-bold text-accent hover:bg-highlight";
+  "max-w-full cursor-pointer rounded-md border border-accent bg-white px-4 py-2.5 text-left text-sm font-bold text-accent hover:bg-highlight";
 
 export function StudyAdvanceBar({ advance }: { advance: Advance }) {
+  const [locked, setLocked] = useState(false);
+  const lockedRef = useRef(false);
+  const live = useRef(true);
+  const pending = locked || advance.busy;
+
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
+
+  function onClick(event: MouseEvent<HTMLButtonElement>) {
+    if (lockedRef.current || advance.busy) {
+      event.preventDefault();
+      return;
+    }
+    lockedRef.current = true;
+    const rect = event.currentTarget.getBoundingClientRect();
+    // Paint the spinner and disabled button before the server action.
+    // That action runs in a transition, which would otherwise defer this update
+    // until the click has already finished.
+    flushSync(() => setLocked(true));
+    void advance
+      .run({
+        x: rect.left + rect.width / 2,
+        y: rect.top + rect.height / 2,
+      })
+      .then(() => {
+        if (!live.current) return;
+        lockedRef.current = false;
+        setLocked(false);
+      });
+  }
+
   return (
     <div className="study-card-advance pointer-events-none fixed inset-x-0 bottom-[calc(var(--site-footer-overlap,0px)+1rem)] z-20 flex justify-center px-6 md:pointer-events-auto md:static md:z-auto md:shrink-0 md:px-0 md:pt-4">
       <button
         type="button"
-        onClick={(event) => {
-          const rect = event.currentTarget.getBoundingClientRect();
-          advance.run({
-            x: rect.left + rect.width / 2,
-            y: rect.top + rect.height / 2,
-          });
-        }}
-        className={advance.tone === "next" ? nextTopicClass : continueClass}
+        disabled={pending}
+        aria-busy={pending}
+        onClick={onClick}
+        className={`${advance.tone === "next" ? nextTopicClass : continueClass} ${
+          pending ? "pointer-events-none" : "pointer-events-auto"
+        } disabled:opacity-100`}
       >
-        {advance.label}
+        <ButtonLabel pending={pending}>{advance.label}</ButtonLabel>
       </button>
     </div>
   );

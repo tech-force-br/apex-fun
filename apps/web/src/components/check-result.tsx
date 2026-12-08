@@ -1,9 +1,27 @@
+import type { ReactNode } from "react";
+
 export function RunSpinner() {
   return (
     <span
       className="inline-block size-3.5 shrink-0 animate-spin rounded-full border-2 border-current border-r-transparent"
       aria-hidden="true"
     />
+  );
+}
+
+/** Keeps the label width and shows a spinner in its place. */
+export function ButtonLabel({
+  pending,
+  children,
+}: {
+  pending: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <span className="inline-grid place-items-center [&>*]:col-start-1 [&>*]:row-start-1">
+      <span className={pending ? "invisible" : undefined}>{children}</span>
+      {pending ? <RunSpinner /> : null}
+    </span>
   );
 }
 

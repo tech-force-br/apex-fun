@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
+import { ButtonLabel } from "@/components/check-result";
 import { useLocale } from "@/components/locale-provider";
 import { ConfettiRain } from "@/components/study-confetti";
 import type { ModuleScore } from "@/lib/module-score";
@@ -79,12 +80,21 @@ export function ModuleResultDialog({
   const { locale } = useLocale();
   const copy = studyCopy[locale];
   const primaryRef = useRef<HTMLButtonElement>(null);
+  const leavingRef = useRef(false);
+  const [leaving, setLeaving] = useState<"home" | "restart" | null>(null);
   const title = score.passed ? copy.modulePassedTitle : copy.moduleRestartTitle;
   const body = score.passed ? copy.modulePassedBody : copy.moduleRestartBody;
 
   useEffect(() => {
     primaryRef.current?.focus();
   }, []);
+
+  function leave(kind: "home" | "restart", go: () => void) {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
+    setLeaving(kind);
+    go();
+  }
 
   return createPortal(
     <div className="fixed inset-0 z-40 flex items-center justify-center px-4">
@@ -140,16 +150,19 @@ export function ModuleResultDialog({
           <button
             ref={primaryRef}
             type="button"
-            onClick={onModuleList}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-md bg-accent-deep px-4 py-2.5 text-sm font-bold text-white hover:bg-[#021f40]"
+            disabled={leaving !== null}
+            aria-busy={leaving === "home"}
+            onClick={() => leave("home", onModuleList)}
+            className="inline-flex cursor-pointer items-center gap-2 rounded-md bg-accent-deep px-4 py-2.5 text-sm font-bold text-white hover:bg-[#021f40] disabled:opacity-100"
           >
             <HouseIcon />
-            {copy.home}
+            <ButtonLabel pending={leaving === "home"}>{copy.home}</ButtonLabel>
           </button>
           {score.passed ? (
             <button
               type="button"
-              className="inline-flex cursor-pointer items-center gap-2 rounded-md bg-accent px-4 py-2.5 text-sm font-bold text-white hover:bg-[#014486]"
+              disabled={leaving !== null}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-md bg-accent px-4 py-2.5 text-sm font-bold text-white hover:bg-[#014486] disabled:opacity-100"
             >
               <ShareIcon />
               {copy.share}
@@ -157,11 +170,13 @@ export function ModuleResultDialog({
           ) : (
             <button
               type="button"
-              onClick={onRestart}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-md bg-accent px-4 py-2.5 text-sm font-bold text-white hover:bg-[#014486]"
+              disabled={leaving !== null}
+              aria-busy={leaving === "restart"}
+              onClick={() => leave("restart", onRestart)}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-md bg-accent px-4 py-2.5 text-sm font-bold text-white hover:bg-[#014486] disabled:opacity-100"
             >
               <RestartIcon />
-              {copy.restart}
+              <ButtonLabel pending={leaving === "restart"}>{copy.restart}</ButtonLabel>
             </button>
           )}
         </div>

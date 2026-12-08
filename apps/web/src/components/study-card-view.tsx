@@ -2,7 +2,7 @@
 
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { CheckResult, RunSpinner } from "@/components/check-result";
+import { ButtonLabel, CheckResult } from "@/components/check-result";
 import { RichTextView } from "@/components/rich-text-view";
 import { CodeEditor } from "@/components/code-editor";
 import { TopicCardPane } from "@/components/study-card-pane";
@@ -111,6 +111,7 @@ function StudyExerciseView({
   const { noteExercise } = useProgressActions();
   const [code, setCode] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
+  const runningRef = useRef(false);
   const [result, setResult] = useState<ExerciseCheck | null>(null);
   const [earnedAdvance, setEarnedAdvance] = useState(alreadyPassed);
   const prompt = card.prompts[locale];
@@ -139,7 +140,8 @@ function StudyExerciseView({
   }
 
   async function onValidate() {
-    if (running || code === null) return;
+    if (runningRef.current || code === null) return;
+    runningRef.current = true;
     syncSessionCookie(session);
     setRunning(true);
     try {
@@ -151,6 +153,7 @@ function StudyExerciseView({
       }
       setResult(next);
     } finally {
+      runningRef.current = false;
       setRunning(false);
     }
   }
@@ -205,10 +208,10 @@ function StudyExerciseView({
           onClick={() => void onValidate()}
           disabled={running}
           aria-busy={running}
-          className="mt-4 inline-flex cursor-pointer items-center gap-2 rounded-md bg-accent px-4 py-2.5 text-sm font-bold text-white hover:bg-[#014486]"
+          aria-label={running ? copy.validating : undefined}
+          className="mt-4 inline-flex cursor-pointer items-center justify-center rounded-md bg-accent px-4 py-2.5 text-sm font-bold text-white hover:bg-[#014486] disabled:opacity-100"
         >
-          {running ? <RunSpinner /> : null}
-          {running ? copy.validating : copy.validate}
+          <ButtonLabel pending={running}>{copy.validate}</ButtonLabel>
         </button>
       ) : null}
       {result && !running ? (

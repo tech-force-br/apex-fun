@@ -1,8 +1,19 @@
-import type { ReactNode } from "react";
-import Link from "next/link";
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
+import Link, { useLinkStatus } from "next/link";
 import { ModuleIcon, StudyGlyph } from "@/components/study-marks";
 import { drillForward } from "@/components/study-drill-transition";
-import { DoneCheck, LockIcon } from "@/components/study-status-mark";
+import { DoneCheck, LockIcon, MarkSpinner } from "@/components/study-status-mark";
 import type { TopicRowState } from "@/lib/curriculum";
 import type { ModuleStopState } from "@/lib/module-stop";
 
@@ -71,6 +82,51 @@ type StudyActionProps = {
   transitionTypes?: string[];
 };
 
+const StudyNavHold = createContext(false);
+
+/** The row that is navigating. A new click releases the previous one. */
+let activeNavRelease: (() => void) | null = null;
+
+function claimNavHold(release: () => void) {
+  const previous = activeNavRelease;
+  activeNavRelease = release;
+  if (previous && previous !== release) previous();
+}
+
+function isPlainClick(event: MouseEvent<HTMLAnchorElement>) {
+  return (
+    event.button === 0 &&
+    !event.metaKey &&
+    !event.altKey &&
+    !event.ctrlKey &&
+    !event.shiftKey
+  );
+}
+
+function NavHoldSync({ hold, onIdle }: { hold: boolean; onIdle: () => void }) {
+  const { pending } = useLinkStatus();
+  const sawPending = useRef(false);
+
+  useEffect(() => {
+    if (!hold) {
+      sawPending.current = false;
+      return;
+    }
+    if (pending) {
+      sawPending.current = true;
+      return;
+    }
+    if (sawPending.current) onIdle();
+  }, [hold, pending, onIdle]);
+
+  return null;
+}
+
+function StatusSlot({ children }: { children: ReactNode }) {
+  const hold = useContext(StudyNavHold);
+  return hold ? <MarkSpinner /> : children;
+}
+
 function StudyAction({
   locked,
   current = false,
@@ -80,6 +136,25 @@ function StudyAction({
   children,
   transitionTypes,
 }: StudyActionProps) {
+  const [hold, setHold] = useState(false);
+  const holdRef = useRef(false);
+  const releaseRef = useRef<() => void>(() => {});
+  const release = useCallback(() => {
+    releaseRef.current();
+  }, []);
+
+  useEffect(() => {
+    const releaseNav = () => {
+      holdRef.current = false;
+      setHold(false);
+      if (activeNavRelease === releaseNav) activeNavRelease = null;
+    };
+    releaseRef.current = releaseNav;
+    return () => {
+      if (activeNavRelease === releaseNav) activeNavRelease = null;
+    };
+  }, []);
+
   if (locked) {
     return (
       <button type="button" disabled className={`${className} study-lock-cursor`} aria-label={label}>
@@ -91,12 +166,27 @@ function StudyAction({
   return (
     <Link
       href={href}
-      className={`${className} cursor-pointer`}
+      onClick={(event) => {
+        if (!isPlainClick(event)) return;
+        if (holdRef.current) {
+          event.preventDefault();
+          return;
+        }
+        holdRef.current = true;
+        setHold(true);
+        claimNavHold(releaseRef.current);
+      }}
+      className={`${className} ${hold ? "pointer-events-none" : "cursor-pointer"}`}
       aria-current={current ? "step" : undefined}
       aria-label={label}
+      aria-busy={hold || undefined}
+      aria-disabled={hold || undefined}
       transitionTypes={transitionTypes}
     >
-      {children}
+      <StudyNavHold.Provider value={hold}>
+        <NavHoldSync hold={hold} onIdle={release} />
+        {children}
+      </StudyNavHold.Provider>
     </Link>
   );
 }
@@ -220,7 +310,9 @@ export function TopicPathRow({
           transitionTypes={drillForward}
         >
           <EntryText name={name} meta={meta} locked={locked} />
-          <TopicStatus state={state} />
+          <StatusSlot>
+            <TopicStatus state={state} />
+          </StatusSlot>
         </StudyAction>
       </div>
     </div>
@@ -363,7 +455,9 @@ export function ModuleStop({
             {name}
           </span>
           <span className="mt-auto flex h-6 items-center justify-center">
-            <ModuleMark state={state} />
+            <StatusSlot>
+              <ModuleMark state={state} />
+            </StatusSlot>
           </span>
         </StudyAction>
       </span>

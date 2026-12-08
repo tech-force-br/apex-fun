@@ -95,6 +95,11 @@ html:active-view-transition-type(card-switch) .study-card-advance {
   view-transition-name: study-card-advance;
 }
 
+html:active-view-transition-type(card-switch) .study-card-advance button,
+html:active-view-transition-type(nav-forward) .study-card-advance button {
+  pointer-events: none;
+}
+
 html:active-view-transition-type(card-switch) .study-card-back {
   view-transition-name: study-card-back;
 }

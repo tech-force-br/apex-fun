@@ -37,6 +37,16 @@ export function LockSvg({ className }: { className?: string }) {
   );
 }
 
+/** Status slot while a module or topic navigation is in flight. */
+export function MarkSpinner() {
+  return (
+    <span
+      className="inline-block h-6 w-6 shrink-0 animate-spin rounded-full border-2 border-accent border-r-transparent"
+      aria-hidden="true"
+    />
+  );
+}
+
 /** Lock in a white circle. Topic rows and coming-later modules share it. */
 export function LockIcon() {
   return (

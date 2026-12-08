@@ -24,7 +24,10 @@ const MODULE_RESULT_DELAY_MS = 500;
 export type Advance = {
   label: string;
   tone: "continue" | "next";
-  run: (at: ConfettiOrigin) => void;
+  /** True from the click until the write fails or the next button is ready. */
+  busy: boolean;
+  /** Resolves when this click failed, or when a new button is ready. A navigation leaves it pending so the button stays locked. */
+  run: (at: ConfettiOrigin) => Promise<void>;
 };
 
 /** Confetti for this card, and the module dialog once the delay has elapsed. */
@@ -79,12 +82,15 @@ export function useCardAdvance({
   const reached = useReachedIndex(topic.id);
   const { finish: finishCard, settleModule, clearPin } = useProgressActions();
   const [phase, setPhase] = useState<Phase | null>(null);
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const phaseRef = useRef<Phase | null>(null);
   const startedFor = useRef<string | null>(null);
   const cardIdRef = useRef(cardId);
   const settleRef = useRef(settleModule);
   const clearPinRef = useRef(clearPin);
   const live = useRef(true);
+  const releaseHold = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     cardIdRef.current = cardId;
@@ -96,12 +102,34 @@ export function useCardAdvance({
     live.current = true;
     return () => {
       live.current = false;
+      releaseHold.current?.();
+      releaseHold.current = null;
     };
   }, []);
+
+  function holdUntilLeave() {
+    return new Promise<void>((resolve) => {
+      releaseHold.current = resolve;
+    });
+  }
+
+  function startBusy() {
+    if (busyRef.current) return false;
+    busyRef.current = true;
+    setBusy(true);
+    return true;
+  }
+
+  function stopBusy() {
+    if (!busyRef.current) return;
+    busyRef.current = false;
+    setBusy(false);
+  }
 
   function show(next: Phase) {
     phaseRef.current = next;
     setPhase(next);
+    if (next.kind === "next") stopBusy();
   }
 
   useEffect(() => {
@@ -143,18 +171,24 @@ export function useCardAdvance({
     advance = {
       label: phase.label,
       tone: "next",
-      run: () => router.push(href, { transitionTypes }),
+      busy,
+      run: () => {
+        if (!startBusy()) return Promise.resolve();
+        router.push(href, { transitionTypes });
+        return holdUntilLeave();
+      },
     };
   } else if (destination?.completesTopic && destination.next === "result") {
     advance = {
       label: copy.continue,
       tone: "continue",
+      busy,
       run: (origin) => {
-        if (startedFor.current === cardId) return;
+        if (startedFor.current === cardId || !startBusy()) return Promise.resolve();
         startedFor.current = cardId;
         const moduleAtClick = selected;
         const cardAtClick = cardId;
-        void (async () => {
+        return (async () => {
           const score = await settleRef.current(moduleAtClick, cardAtClick);
           if (!live.current) {
             clearPinRef.current(cardAtClick);
@@ -162,9 +196,10 @@ export function useCardAdvance({
           }
           if (!score) {
             startedFor.current = null;
-            return;
+            stopBusy();
+          } else {
+            show({ kind: "filling", origin, score });
           }
-          show({ kind: "filling", origin, score });
         })();
       },
     };
@@ -174,14 +209,16 @@ export function useCardAdvance({
     advance = {
       label: copy.continue,
       tone: "continue",
+      busy,
       run: (origin) => {
-        if (startedFor.current === cardId) return;
+        if (startedFor.current === cardId || !startBusy()) return Promise.resolve();
         startedFor.current = cardId;
-        void (async () => {
+        return (async () => {
           const ok = await finishCard(cardId);
           if (!live.current) return;
           if (!ok) {
             startedFor.current = null;
+            stopBusy();
             return;
           }
           show({
@@ -199,8 +236,9 @@ export function useCardAdvance({
     advance = {
       label: copy.continue,
       tone: "continue",
+      busy,
       run: () => {
-        if (startedFor.current === cardId) return;
+        if (startedFor.current === cardId || !startBusy()) return Promise.resolve();
         startedFor.current = cardId;
         const motion = {
           fromIndex: cardIndex,
@@ -209,17 +247,26 @@ export function useCardAdvance({
           cardCount: topic.cards.length,
           lastFinished: lastCardFinished(topic, finished),
         };
-        void (async () => {
+        return (async () => {
           const ok = await finishCard(cardId);
           if (!live.current) return;
           if (!ok) {
             startedFor.current = null;
+            stopBusy();
             return;
           }
           markTopicProgressMotion(motion);
           router.push(href, { transitionTypes: cardForward });
+          await holdUntilLeave();
         })();
       },
+    };
+  } else if (busy) {
+    advance = {
+      label: copy.continue,
+      tone: "continue",
+      busy: true,
+      run: () => new Promise(() => {}),
     };
   }
 
