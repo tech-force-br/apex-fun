@@ -106,7 +106,9 @@ function StudyExerciseView({
   const copy = studyCopy[locale];
   const passingCode = usePassingCode(card.id);
   const passingCodeRef = useRef(passingCode);
-  passingCodeRef.current = passingCode;
+  useEffect(() => {
+    passingCodeRef.current = passingCode;
+  }, [passingCode]);
   const alreadyPassed = useExercisePassed(card.id);
   const { noteExercise } = useProgressActions();
   const [code, setCode] = useState<string | null>(null);

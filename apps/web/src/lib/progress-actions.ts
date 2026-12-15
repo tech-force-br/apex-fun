@@ -4,7 +4,8 @@ import {
   finishSavedCard,
   reachSavedTopic,
   settleSavedModule,
-  type ModuleSettle,
+  type SettleOutcome,
+  type WriteOutcome,
 } from "@/lib/progress-db";
 
 function cardIdOk(cardId: string) {
@@ -12,8 +13,8 @@ function cardIdOk(cardId: string) {
 }
 
 /** Continue finishes the card in the account. */
-export async function saveFinishedCard(cardId: string): Promise<boolean> {
-  if (!cardIdOk(cardId)) return false;
+export async function saveFinishedCard(cardId: string): Promise<WriteOutcome> {
+  if (!cardIdOk(cardId)) return "denied";
   return finishSavedCard(cardId);
 }
 
@@ -27,7 +28,7 @@ export async function saveReachedTopic(
 }
 
 /** Last card of the last topic. Finishes the card, or wipes the module. */
-export async function saveModuleSettle(cardId: string): Promise<ModuleSettle | null> {
-  if (!cardIdOk(cardId)) return null;
+export async function saveModuleSettle(cardId: string): Promise<SettleOutcome> {
+  if (!cardIdOk(cardId)) return { outcome: "denied" };
   return settleSavedModule(cardId);
 }

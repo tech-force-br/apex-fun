@@ -162,6 +162,7 @@ export function ModuleResultDialog({
             <button
               type="button"
               disabled={leaving !== null}
+              aria-busy={leaving !== null}
               className="inline-flex cursor-pointer items-center gap-2 rounded-md bg-accent px-4 py-2.5 text-sm font-bold text-white hover:bg-[#014486] disabled:opacity-100"
             >
               <ShareIcon />

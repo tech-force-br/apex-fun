@@ -15,6 +15,7 @@ import {
   saveReachedTopic,
 } from "@/lib/progress-actions";
 import type { SavedExercise, SavedProgress } from "@/lib/progress-types";
+import type { WriteOutcome } from "@/lib/progress-db";
 import { clearModuleEditorDrafts } from "@/lib/study-editor-memory";
 
 /**
@@ -33,15 +34,21 @@ type ProgressState = {
 };
 
 type ProgressActions = {
-  finish: (cardId: string) => Promise<boolean>;
+  finish: (cardId: string) => Promise<WriteOutcome>;
   reach: (topicId: string, index: number) => Promise<void>;
   settleModule: (
     module: { id: string; topics: { id: string; cards: { id: string }[] }[] },
     cardId: string,
-  ) => Promise<ModuleScore | null>;
+  ) => Promise<SettleResult>;
   noteExercise: (saved: SavedExercise) => void;
   clearPin: (cardId: string) => void;
 };
+
+/** The settle write's answer. `error` is a failed write the learner can retry. */
+export type SettleResult =
+  | { outcome: "ok"; score: ModuleScore }
+  | { outcome: "denied" }
+  | { outcome: "error" };
 
 const StateContext = createContext<ProgressState | null>(null);
 const ActionsContext = createContext<ProgressActions | null>(null);
@@ -75,15 +82,15 @@ export function StudyProgressProvider({
   const [state, setState] = useState(() => stateFromSaved(initial));
 
   const finish = useCallback(async (cardId: string) => {
-    const ok = await saveFinishedCard(cardId);
-    if (!ok) return false;
+    const outcome = await saveFinishedCard(cardId);
+    if (outcome !== "ok") return outcome;
     setState((current) => {
       if (current.finished.has(cardId)) return current;
       const finished = new Set(current.finished);
       finished.add(cardId);
       return { ...current, finished };
     });
-    return true;
+    return outcome;
   }, []);
 
   const reach = useCallback(async (topicId: string, index: number) => {
@@ -102,10 +109,11 @@ export function StudyProgressProvider({
     async (
       module: { id: string; topics: { id: string; cards: { id: string }[] }[] },
       cardId: string,
-    ) => {
-      const outcome = await saveModuleSettle(cardId);
-      if (!outcome) return null;
-      if (outcome.wiped) {
+    ): Promise<SettleResult> => {
+      const result = await saveModuleSettle(cardId);
+      if (result.outcome !== "ok") return result;
+      const score = result.settle.score;
+      if (result.settle.wiped) {
         const cardIds = module.topics.flatMap((topic) => topic.cards.map((card) => card.id));
         clearModuleEditorDrafts(cardIds);
         const topicIds = new Set(module.topics.map((topic) => topic.id));
@@ -128,7 +136,7 @@ export function StudyProgressProvider({
           return { ...current, finished };
         });
       }
-      return outcome.score;
+      return { outcome: "ok", score };
     },
     [],
   );

@@ -52,6 +52,9 @@ export const studyCopy: Record<
     restart: string;
     close: string;
     loadFailed: string;
+    errorTitle: string;
+    errorBody: string;
+    tryAgain: string;
   }
 > = {
   en: {
@@ -89,6 +92,9 @@ export const studyCopy: Record<
     restart: "Restart",
     close: "Close",
     loadFailed: "The modules could not be loaded. Refresh and try again.",
+    errorTitle: "Something went wrong",
+    errorBody: "We could not save your progress. Please try again later.",
+    tryAgain: "Try again",
   },
   "pt-BR": {
     title: "Módulos",
@@ -125,5 +131,8 @@ export const studyCopy: Record<
     restart: "Reiniciar",
     close: "Fechar",
     loadFailed: "Não foi possível carregar os módulos. Atualize a página e tente de novo.",
+    errorTitle: "Algo deu errado",
+    errorBody: "Não conseguimos salvar seu progresso. Tente de novo mais tarde.",
+    tryAgain: "Tentar de novo",
   },
 };

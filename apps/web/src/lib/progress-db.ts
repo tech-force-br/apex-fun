@@ -226,19 +226,27 @@ export async function saveExerciseRun(
 }
 
 /**
+ * What a finish or settle write did.
+ * `denied` is an expected lock answer. `error` is a failed write the learner can
+ * retry (a signed-out session, a missing service client, or a database error).
+ */
+export type WriteOutcome = "ok" | "denied" | "error";
+
+/**
  * Continue finishes a theory card, or a passed exercise.
  * One database call checks the locks and writes the row.
  */
-export async function finishSavedCard(cardId: string): Promise<boolean> {
+export async function finishSavedCard(cardId: string): Promise<WriteOutcome> {
   const who = await caller();
   const service = createServiceClient();
-  if (!who || !service) return false;
+  if (!who || !service) return "error";
   const { data, error } = await service.rpc("finish_card", {
     p_user_id: who.id,
     p_card_id: cardId,
     p_admin: who.admin,
   });
-  return !error && data === true;
+  if (error) return "error";
+  return data === true ? "ok" : "denied";
 }
 
 /** Raises the furthest card index in a topic. A lower index does not stick. */
@@ -340,15 +348,23 @@ function readSettle(value: unknown): ModuleSettle | null {
  * Last card of the last topic.
  * One transaction finishes the card, or deletes the module's rows.
  */
-export async function settleSavedModule(cardId: string): Promise<ModuleSettle | null> {
+export type SettleOutcome =
+  | { outcome: "ok"; settle: ModuleSettle }
+  | { outcome: "denied" }
+  | { outcome: "error" };
+
+export async function settleSavedModule(cardId: string): Promise<SettleOutcome> {
   const who = await caller();
   const service = createServiceClient();
-  if (!who || !service) return null;
+  if (!who || !service) return { outcome: "error" };
   const { data, error } = await service.rpc("settle_module_continue", {
     p_user_id: who.id,
     p_card_id: cardId,
     p_admin: who.admin,
   });
-  if (error || data == null) return null;
-  return readSettle(data);
+  if (error) return { outcome: "error" };
+  if (data == null) return { outcome: "denied" };
+  const settle = readSettle(data);
+  if (!settle) return { outcome: "error" };
+  return { outcome: "ok", settle };
 }

@@ -14,6 +14,7 @@ import {
 } from "@/components/study-card-advance";
 import { ConfettiBurst } from "@/components/study-confetti";
 import { ModuleResultDialog } from "@/components/study-module-result";
+import { StudyErrorDialog } from "@/components/study-error-dialog";
 import { TopicProgress } from "@/components/study-topic-progress";
 import { RichTextView } from "@/components/rich-text-view";
 import type { CurriculumModule, TheoryCard, Topic } from "@/lib/curriculum";
@@ -139,6 +140,9 @@ export function StudyCardColumn({
           onRestart={finish.result.onRestart}
           onDismiss={finish.result.onDismiss}
         />
+      ) : null}
+      {finish?.error ? (
+        <StudyErrorDialog onRetry={finish.error.retry} onClose={finish.error.onClose} />
       ) : null}
     </div>
   );

@@ -39,6 +39,11 @@ export type CardFinish = {
     onRestart: () => void;
     onDismiss: () => void;
   };
+  /** A failed Continue write. The card stays put until the learner retries or closes. */
+  error?: {
+    retry: () => void;
+    onClose: () => void;
+  };
 };
 
 /**
@@ -83,8 +88,10 @@ export function useCardAdvance({
   const { finish: finishCard, settleModule, clearPin } = useProgressActions();
   const [phase, setPhase] = useState<Phase | null>(null);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   const busyRef = useRef(false);
   const phaseRef = useRef<Phase | null>(null);
+  const retryRef = useRef<(() => void) | null>(null);
   const startedFor = useRef<string | null>(null);
   const cardIdRef = useRef(cardId);
   const settleRef = useRef(settleModule);
@@ -130,6 +137,14 @@ export function useCardAdvance({
     phaseRef.current = next;
     setPhase(next);
     if (next.kind === "next") stopBusy();
+  }
+
+  /** A failed write. Keep the button ready and arm a retry for the popup. */
+  function fail(retry: () => void) {
+    retryRef.current = retry;
+    startedFor.current = null;
+    setFailed(true);
+    stopBusy();
   }
 
   useEffect(() => {
@@ -189,16 +204,18 @@ export function useCardAdvance({
         const moduleAtClick = selected;
         const cardAtClick = cardId;
         return (async () => {
-          const score = await settleRef.current(moduleAtClick, cardAtClick);
+          const result = await settleRef.current(moduleAtClick, cardAtClick);
           if (!live.current) {
             clearPinRef.current(cardAtClick);
             return;
           }
-          if (!score) {
+          if (result.outcome === "error") {
+            fail(() => advance?.run(origin));
+          } else if (result.outcome === "denied") {
             startedFor.current = null;
             stopBusy();
           } else {
-            show({ kind: "filling", origin, score });
+            show({ kind: "filling", origin, score: result.score });
           }
         })();
       },
@@ -214,9 +231,13 @@ export function useCardAdvance({
         if (startedFor.current === cardId || !startBusy()) return Promise.resolve();
         startedFor.current = cardId;
         return (async () => {
-          const ok = await finishCard(cardId);
+          const outcome = await finishCard(cardId);
           if (!live.current) return;
-          if (!ok) {
+          if (outcome === "error") {
+            fail(() => advance?.run(origin));
+            return;
+          }
+          if (outcome === "denied") {
             startedFor.current = null;
             stopBusy();
             return;
@@ -248,9 +269,13 @@ export function useCardAdvance({
           lastFinished: lastCardFinished(topic, finished),
         };
         return (async () => {
-          const ok = await finishCard(cardId);
+          const outcome = await finishCard(cardId);
           if (!live.current) return;
-          if (!ok) {
+          if (outcome === "error") {
+            fail(() => advance?.run({ x: 0, y: 0 }));
+            return;
+          }
+          if (outcome === "denied") {
             startedFor.current = null;
             stopBusy();
             return;
@@ -262,6 +287,9 @@ export function useCardAdvance({
       },
     };
   } else if (busy) {
+    // The card is mid-write but has no destination for this render (for example
+    // a retry that has not resolved yet). Keep the button locked with a promise
+    // that never settles, so StudyAdvanceBar's `.then` cannot re-enable it.
     advance = {
       label: copy.continue,
       tone: "continue",
@@ -270,25 +298,40 @@ export function useCardAdvance({
     };
   }
 
-  const finish: CardFinish | undefined = phase
-    ? {
-        burst: phase.origin,
-        result:
-          phase.kind === "result"
+  const finish: CardFinish | undefined =
+    failed || phase
+      ? {
+          burst: phase?.origin,
+          result:
+            phase?.kind === "result"
+              ? {
+                  score: phase.score,
+                  onModuleList: () =>
+                    router.push("/study", { transitionTypes: drillBack }),
+                  onRestart: () =>
+                    router.push(`/study/${selected.id}`, {
+                      transitionTypes: drillBack,
+                    }),
+                  onDismiss: () =>
+                    show({ kind: "dismissed", origin: phase.origin }),
+                }
+              : undefined,
+          error: failed
             ? {
-                score: phase.score,
-                onModuleList: () =>
-                  router.push("/study", { transitionTypes: drillBack }),
-                onRestart: () =>
-                  router.push(`/study/${selected.id}`, {
-                    transitionTypes: drillBack,
-                  }),
-                onDismiss: () =>
-                  show({ kind: "dismissed", origin: phase.origin }),
+                retry: () => {
+                  const retry = retryRef.current;
+                  retryRef.current = null;
+                  setFailed(false);
+                  retry?.();
+                },
+                onClose: () => {
+                  retryRef.current = null;
+                  setFailed(false);
+                },
               }
             : undefined,
-      }
-    : undefined;
+        }
+      : undefined;
 
   return {
     lastFinished: lastCardFinished(topic, finished) || phase !== null,
