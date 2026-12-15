@@ -5,12 +5,17 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { sessionFromSupabase } from "@/lib/auth-session";
+import {
+  readSessionFromSupabase,
+  SESSION_INVALID,
+  SESSION_UNAVAILABLE,
+} from "@/lib/auth-session";
 import type { Locale } from "@/lib/locale";
 import { sessionMustStayOnReset } from "@/lib/recovery-session";
 import {
@@ -55,11 +60,13 @@ export function MockAuthProvider({ children }: { children: ReactNode }) {
     () => false,
   );
   const [ready, setReady] = useState(false);
+  // Shared by the effect and signOut so a sign-out invalidates an in-flight
+  // session read and never lets a stale resolution settle the auth state.
+  const generationRef = useRef(0);
 
   useEffect(() => {
     if (!hydrated) return;
     let cancelled = false;
-    let generation = 0;
     window.localStorage.removeItem("apexfun.mock-session");
 
     let supabase: ReturnType<typeof createClient>;
@@ -72,33 +79,61 @@ export function MockAuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    async function applySession(session: { access_token: string } | null) {
-      const current = ++generation;
-      const accessToken = session?.access_token;
-      if (accessToken && sessionMustStayOnReset(accessToken)) {
-        if (!cancelled && current === generation) {
-          setAuthState({ session: null, recoveryHold: true });
-        }
-        return;
-      }
-      const next = session ? await sessionFromSupabase(supabase) : null;
-      if (cancelled || current !== generation) return;
-      setAuthState({ session: next, recoveryHold: false });
+    // Only the latest resolution may settle. It writes the auth state and then
+    // lifts the loading state in the same guarded step, so ready never turns on
+    // while a newer lookup is still in flight (which would read as signed out
+    // and bounce the tab to the logged-out page).
+    function settle(current: number, next: { session: MockSession | null; recoveryHold: boolean }) {
+      if (cancelled || current !== generationRef.current) return;
+      setAuthState(next);
+      setReady(true);
     }
 
+    async function resolveSession(nextSession: { access_token: string } | null) {
+      const current = ++generationRef.current;
+      const accessToken = nextSession?.access_token;
+      if (accessToken && sessionMustStayOnReset(accessToken)) {
+        settle(current, { session: null, recoveryHold: true });
+        return;
+      }
+      if (!nextSession) {
+        settle(current, { session: null, recoveryHold: false });
+        return;
+      }
+      // A present auth user whose profile read failed on a transport miss is not
+      // a signed-out browser. Leave the loading state up and read again so a
+      // refresh is never bounced to the logged-out page on a transient miss. A
+      // profile that is present but shaped wrong never heals, so stop early.
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const next = await readSessionFromSupabase(supabase);
+        if (cancelled || current !== generationRef.current) return;
+        if (next === SESSION_INVALID) {
+          settle(current, { session: null, recoveryHold: false });
+          return;
+        }
+        if (next !== SESSION_UNAVAILABLE) {
+          settle(current, { session: next, recoveryHold: false });
+          return;
+        }
+        await new Promise((resolve) => window.setTimeout(resolve, 250));
+        if (cancelled || current !== generationRef.current) return;
+      }
+      settle(current, { session: null, recoveryHold: false });
+    }
+
+    // The first lookup. A rejection is terminal, so this settle owns the
+    // outcome. A later auth event that already settled wins over it.
     void supabase.auth
       .getSession()
-      .then(({ data }) => applySession(data.session))
+      .then(({ data }) => resolveSession(data.session))
       .catch(() => {
-        if (!cancelled) setAuthState({ session: null, recoveryHold: false });
-      })
-      .finally(() => {
-        if (!cancelled) setReady(true);
+        const rejected = generationRef.current;
+        settle(rejected, { session: null, recoveryHold: false });
       });
 
     const { data: subscription } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       window.setTimeout(() => {
-        if (!cancelled) void applySession(nextSession);
+        if (!cancelled) void resolveSession(nextSession);
       }, 0);
     });
 
@@ -128,6 +163,9 @@ export function MockAuthProvider({ children }: { children: ReactNode }) {
         setMockSession(next);
       },
       async signOut() {
+        // Invalidate any in-flight session read so a slow retry cannot settle a
+        // stale profile over this deliberate sign-out.
+        generationRef.current += 1;
         setStudentView(false);
         try {
           await createClient().auth.signOut();
