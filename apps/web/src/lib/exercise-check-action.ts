@@ -9,6 +9,7 @@ import type {
   ValueReplacement,
 } from "@/lib/curriculum";
 import type { Locale } from "@/lib/locale";
+import { logError } from "@/lib/logger";
 import {
   MOCK_SESSION_COOKIE,
   parseMockSessionCookie,
@@ -166,6 +167,16 @@ export async function validateExercise(
 
   const loaded = await loadScoredExercise(cardId);
   if (!loaded.ok) {
+    // loadScoredExercise writes its own log. A missing exercise is a content
+    // gap the owner must fix, so record it here with the card id.
+    if (loaded.reason === "missing") {
+      await logError({
+        source: "validateExercise",
+        message: "exercise is not in the saved curriculum",
+        context: { cardId },
+        user: { label: session.email },
+      });
+    }
     return blocked(loaded.reason === "missing" ? copy[lang].missing : copy[lang].runnerDown);
   }
 
@@ -176,9 +187,25 @@ export async function validateExercise(
     lang,
     postToRunner,
   );
-  if (result.unavailable) return withPassLabel(result, lang);
+  if (result.unavailable) {
+    await logError({
+      source: "validateExercise",
+      message: "runner did not answer",
+      context: { cardId },
+      user: { label: session.email },
+    });
+    return withPassLabel(result, lang);
+  }
   const saved = await saveExerciseRun(cardId, result.passed, code);
-  if (!saved) return blocked(copy[lang].saveFailed);
+  if (!saved) {
+    await logError({
+      source: "validateExercise",
+      message: "scored run could not be saved",
+      context: { cardId, passed: result.passed },
+      user: { label: session.email },
+    });
+    return blocked(copy[lang].saveFailed);
+  }
   return { ...withPassLabel(result, lang), saved };
 }
 

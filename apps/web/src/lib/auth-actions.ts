@@ -9,6 +9,7 @@ import {
   type AuthFieldError,
 } from "@/lib/auth-password";
 import type { Locale } from "@/lib/locale";
+import { logError } from "@/lib/logger";
 
 export type RegisterResult =
   | { ok: true; emailSent: true }
@@ -46,7 +47,13 @@ export async function registerAccount(input: {
   if (fieldError) return { ok: false, error: fieldError };
 
   const supabase = adminClient();
-  if (!supabase) return { ok: false, error: "unavailable" };
+  if (!supabase) {
+    await logError({
+      source: "registerAccount",
+      message: "service client unavailable",
+    });
+    return { ok: false, error: "unavailable" };
+  }
 
   const email = normalizeEmail(input.email);
   const { data, error } = await supabase.auth.admin.createUser({
@@ -62,8 +69,27 @@ export async function registerAccount(input: {
     },
   });
 
-  if (error) return { ok: false, error: mapSupabaseAuthError(error, "unavailable") };
-  if (!data.user) return { ok: false, error: "unavailable" };
+  if (error) {
+    const mapped = mapSupabaseAuthError(error, "unavailable");
+    // A field error the learner can fix is not a backend error. Everything
+    // that falls back to unavailable is.
+    if (mapped === "unavailable") {
+      await logError({
+        source: "registerAccount",
+        message: error.message || "create user failed",
+        error,
+        context: { code: error.code ?? null, status: error.status ?? null },
+      });
+    }
+    return { ok: false, error: mapped };
+  }
+  if (!data.user) {
+    await logError({
+      source: "registerAccount",
+      message: "create user returned no user",
+    });
+    return { ok: false, error: "unavailable" };
+  }
 
   const { error: resendError } = await supabase.auth.resend({
     type: "signup",
@@ -72,6 +98,13 @@ export async function registerAccount(input: {
   // The account and profile are already committed. A failed send must still
   // open the code step, which can request another code.
   if (resendError) {
+    await logError({
+      source: "registerAccount",
+      message: resendError.message || "signup email resend failed",
+      error: resendError,
+      context: { code: resendError.code ?? null, status: resendError.status ?? null },
+      user: { id: data.user.id, label: input.name.trim() },
+    });
     return {
       ok: true,
       emailSent: false,

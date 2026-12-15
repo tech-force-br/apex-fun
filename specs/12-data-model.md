@@ -111,6 +111,31 @@ The browser cannot insert, update, or delete `progress` or `topic_progress`. The
 
 The study pages read the signed-in student’s rows and show them. After a write succeeds, the open page shows the saved row. A reload reads the account again. Finished cards, scores, passing code, and the topic bar are not kept in the browser. The exercise draft in local storage is the only student work kept there. The hold that leaves the restarted card on screen until the student leaves it is not saved.
 
+## Logs
+
+`logs` holds backend errors returned to a caller. Only errors are written for now. `environment` is `local` or `production`, set from the running app like `profiles.environment`. Local and production share this table; a dashboard filters on the column.
+
+| Column | Meaning |
+|---|---|
+| `id` | uuid primary key |
+| `environment` | `local` or `production`. The app that wrote the row |
+| `level` | `error` or `info`. Only `error` rows are written for now |
+| `user_id` | `profiles.id` of the account that triggered the row. Null for an anonymous caller. `on delete set null` |
+| `user_label` | The user's name when the row has a profile, and `anon` when it does not. Captured at insert time, so it survives account deletion |
+| `source` | The backend path that returned the error, for example `registerAccount` or `loadScoredExercise` |
+| `stack` | Stack trace when the error carries one. Null otherwise |
+| `context` | Small jsonb bag of extra details. No secrets, keys, or student code |
+| `message` | Human-readable error text |
+| `created_at` | When the row was written |
+
+Row level security is on. `anon` has no grants. A signed-in student cannot read or write `logs`. The owner can read every row through `private.is_admin()`. The service-role key is the only writer. The browser never reads this table.
+
+A failed field validation on signup (a taken email, a weak password) is a learner-fixable answer, not a backend error, so it is not logged. Only an error the caller cannot fix is logged: a missing service client, a database write that fails, a scored run that cannot be saved, or a runner that does not answer. A `Next.js` control-flow throw (a route that turns dynamic because it read `cookies`, a redirect, a not-found) is not a backend error and is never logged.
+
+The logger is server-side and never throws. On `local` it also writes the same error to `console.error`. On `production` it writes the row only.
+
+The database deletes rows older than two weeks. A `pg_cron` job named `prune-logs` runs `public.prune_logs()` daily at 03:15 UTC.
+
 ## What we do not store
 
 - Draft editor text on the account. This device keeps one local-storage draft per exercise card. The key is the card id. It is written after typing has stopped for 5 seconds. A pass removes that card's draft. A reload restores the last saved draft. Keystrokes from the last 5 seconds stay in the open tab until that write.

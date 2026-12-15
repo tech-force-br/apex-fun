@@ -1,4 +1,5 @@
 import { allParsed, embedded, isRecord, text, whole } from "@/lib/db-row";
+import { logError } from "@/lib/logger";
 import { moduleFirstTryScore, moduleScorePercent, type ModuleScore } from "@/lib/module-score";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
@@ -13,7 +14,7 @@ export type ModuleSettle = {
   score: ModuleScore;
 };
 
-type Caller = { id: string; admin: boolean };
+type Caller = { id: string; admin: boolean; label: string };
 
 type TopicCards = {
   id: string;
@@ -23,6 +24,14 @@ type TopicCards = {
 
 function asBool(value: unknown) {
   return typeof value === "boolean" ? value : null;
+}
+
+/** Name or email from the session already in hand, so a log row needs no extra query. */
+function callerLabel(user: { user_metadata?: unknown; email?: string | null }): string {
+  const name = (user.user_metadata as { name?: unknown } | undefined)?.name;
+  if (typeof name === "string" && name.trim().length > 0) return name.trim();
+  if (typeof user.email === "string" && user.email.trim().length > 0) return user.email.trim();
+  return "anon";
 }
 
 async function caller(): Promise<Caller | null> {
@@ -37,7 +46,7 @@ async function caller(): Promise<Caller | null> {
       .eq("id", user.id)
       .maybeSingle();
     if (profileError || !isRecord(profile)) return null;
-    return { id: user.id, admin: profile.is_admin === true };
+    return { id: user.id, admin: profile.is_admin === true, label: callerLabel(user) };
   } catch {
     return null;
   }
@@ -151,11 +160,26 @@ export async function loadSavedProgress(): Promise<
         .select("topic_id, reached_index")
         .eq("user_id", userData.user.id),
     ]);
-    if (cards.error || topics.error) return { ok: false };
+    if (cards.error || topics.error) {
+      await logError({
+        source: "loadSavedProgress",
+        message: cards.error?.message ?? topics.error?.message ?? "progress load failed",
+        error: cards.error ?? topics.error,
+      });
+      return { ok: false };
+    }
     const progress = readSaved(cards.data, topics.data);
-    if (!progress) return { ok: false };
+    if (!progress) {
+      await logError({
+        source: "loadSavedProgress",
+        message: "progress rows did not parse",
+        user: { id: userData.user.id, label: callerLabel(userData.user) },
+      });
+      return { ok: false };
+    }
     return { ok: true, progress };
-  } catch {
+  } catch (error) {
+    await logError({ source: "loadSavedProgress", message: "load failed", error });
     return { ok: false };
   }
 }
@@ -168,9 +192,26 @@ export async function saveExerciseRun(
 ): Promise<SavedExercise | null> {
   const who = await caller();
   const service = createServiceClient();
-  if (!who || !service) return null;
+  if (!who) return null;
+  if (!service) {
+    await logError({
+      source: "saveExerciseRun",
+      message: "service client unavailable",
+      context: { cardId },
+      user: { id: who.id, label: who.label },
+    });
+    return null;
+  }
   const place = await cardPlace(cardId);
-  if (!place || place.type !== "exercise") return null;
+  if (!place || place.type !== "exercise") {
+    await logError({
+      source: "saveExerciseRun",
+      message: "card is missing or not an exercise",
+      context: { cardId },
+      user: { id: who.id, label: who.label },
+    });
+    return null;
+  }
   const passingCode = passed ? code : null;
   if (passed && (passingCode == null || passingCode.trim().length === 0)) return null;
 
@@ -180,7 +221,16 @@ export async function saveExerciseRun(
     .eq("user_id", who.id)
     .eq("card_id", cardId)
     .maybeSingle();
-  if (readError) return null;
+  if (readError) {
+    await logError({
+      source: "saveExerciseRun",
+      message: readError.message || "progress read failed",
+      error: readError,
+      context: { cardId },
+      user: { id: who.id, label: who.label },
+    });
+    return null;
+  }
 
   if (!existing) {
     const { error } = await service.from("progress").insert({
@@ -192,15 +242,40 @@ export async function saveExerciseRun(
       attempt_count: 1,
       passing_code: passingCode,
     });
-    if (error) return null;
+    if (error) {
+      await logError({
+        source: "saveExerciseRun",
+        message: error.message || "progress insert failed",
+        error,
+        context: { cardId },
+        user: { id: who.id, label: who.label },
+      });
+      return null;
+    }
     return { cardId, passed, firstRunClean: passed, passingCode };
   }
 
-  if (!isRecord(existing)) return null;
+  if (!isRecord(existing)) {
+    await logError({
+      source: "saveExerciseRun",
+      message: "progress row did not parse",
+      context: { cardId },
+      user: { id: who.id, label: who.label },
+    });
+    return null;
+  }
   const alreadyPassed = existing.passed === true;
   const firstRunClean = existing.first_run_clean === true;
   const attempts = whole(existing.attempt_count);
-  if (attempts == null) return null;
+  if (attempts == null) {
+    await logError({
+      source: "saveExerciseRun",
+      message: "progress attempt_count did not parse",
+      context: { cardId },
+      user: { id: who.id, label: who.label },
+    });
+    return null;
+  }
   const nextPassed = alreadyPassed || passed;
   const nextCode = passed
     ? passingCode
@@ -216,7 +291,16 @@ export async function saveExerciseRun(
     })
     .eq("user_id", who.id)
     .eq("card_id", cardId);
-  if (error) return null;
+  if (error) {
+    await logError({
+      source: "saveExerciseRun",
+      message: error.message || "progress update failed",
+      error,
+      context: { cardId },
+      user: { id: who.id, label: who.label },
+    });
+    return null;
+  }
   return {
     cardId,
     passed: nextPassed,
@@ -239,13 +323,31 @@ export type WriteOutcome = "ok" | "denied" | "error";
 export async function finishSavedCard(cardId: string): Promise<WriteOutcome> {
   const who = await caller();
   const service = createServiceClient();
-  if (!who || !service) return "error";
+  if (!who) return "error";
+  if (!service) {
+    await logError({
+      source: "finishSavedCard",
+      message: "service client unavailable",
+      context: { cardId },
+      user: { id: who.id, label: who.label },
+    });
+    return "error";
+  }
   const { data, error } = await service.rpc("finish_card", {
     p_user_id: who.id,
     p_card_id: cardId,
     p_admin: who.admin,
   });
-  if (error) return "error";
+  if (error) {
+    await logError({
+      source: "finishSavedCard",
+      message: error.message || "finish_card failed",
+      error,
+      context: { cardId },
+      user: { id: who.id, label: who.label },
+    });
+    return "error";
+  }
   return data === true ? "ok" : "denied";
 }
 
@@ -256,18 +358,52 @@ export async function reachSavedTopic(
 ): Promise<number | null> {
   const who = await caller();
   const service = createServiceClient();
-  if (!who || !service || !Number.isInteger(index) || index < 0) return null;
+  if (!who || !Number.isInteger(index) || index < 0) return null;
+  if (!service) {
+    await logError({
+      source: "reachSavedTopic",
+      message: "service client unavailable",
+      context: { topicId, index },
+      user: { id: who.id, label: who.label },
+    });
+    return null;
+  }
   const { data: topic, error: topicError } = await service
     .from("topics")
     .select("cards(id, sort_order)")
     .eq("id", topicId)
     .maybeSingle();
-  if (topicError || !isRecord(topic)) return null;
+  if (topicError || !isRecord(topic)) {
+    await logError({
+      source: "reachSavedTopic",
+      message: topicError?.message ?? "topic missing or did not parse",
+      error: topicError,
+      context: { topicId },
+      user: { id: who.id, label: who.label },
+    });
+    return null;
+  }
   const parsed = readTopic({ id: topicId, sort_order: 0, cards: topic.cards });
-  if (!parsed || parsed.cards.length === 0) return null;
+  if (!parsed || parsed.cards.length === 0) {
+    await logError({
+      source: "reachSavedTopic",
+      message: "topic cards did not parse",
+      context: { topicId },
+      user: { id: who.id, label: who.label },
+    });
+    return null;
+  }
   const cardIds = parsed.cards.map((card) => card.id);
   const finished = await finishedIds(who.id, cardIds);
-  if (!finished) return null;
+  if (!finished) {
+    await logError({
+      source: "reachSavedTopic",
+      message: "finished-card read failed",
+      context: { topicId },
+      user: { id: who.id, label: who.label },
+    });
+    return null;
+  }
   const firstOpen = parsed.cards.findIndex((card) => !finished.has(card.id));
   const cap = who.admin
     ? parsed.cards.length - 1
@@ -283,7 +419,16 @@ export async function reachSavedTopic(
     .eq("user_id", who.id)
     .eq("topic_id", topicId)
     .maybeSingle();
-  if (readError) return null;
+  if (readError) {
+    await logError({
+      source: "reachSavedTopic",
+      message: readError.message || "topic_progress read failed",
+      error: readError,
+      context: { topicId },
+      user: { id: who.id, label: who.label },
+    });
+    return null;
+  }
   const current = isRecord(existing) ? whole(existing.reached_index) : null;
   if (current != null && next <= current) return current;
   if (current == null) {
@@ -293,14 +438,33 @@ export async function reachSavedTopic(
       reached_index: next,
     });
     if (!error) return next;
-    if (error.code !== "23505") return null;
+    // 23505 is a concurrent insert. The update below raises the index.
+    if (error.code !== "23505") {
+      await logError({
+        source: "reachSavedTopic",
+        message: error.message || "topic_progress insert failed",
+        error,
+        context: { topicId },
+        user: { id: who.id, label: who.label },
+      });
+      return null;
+    }
   }
   const { error } = await service
     .from("topic_progress")
     .update({ reached_index: next })
     .eq("user_id", who.id)
     .eq("topic_id", topicId);
-  if (error) return null;
+  if (error) {
+    await logError({
+      source: "reachSavedTopic",
+      message: error.message || "topic_progress update failed",
+      error,
+      context: { topicId },
+      user: { id: who.id, label: who.label },
+    });
+    return null;
+  }
   return next;
 }
 
@@ -356,15 +520,41 @@ export type SettleOutcome =
 export async function settleSavedModule(cardId: string): Promise<SettleOutcome> {
   const who = await caller();
   const service = createServiceClient();
-  if (!who || !service) return { outcome: "error" };
+  if (!who) return { outcome: "error" };
+  if (!service) {
+    await logError({
+      source: "settleSavedModule",
+      message: "service client unavailable",
+      context: { cardId },
+      user: { id: who.id, label: who.label },
+    });
+    return { outcome: "error" };
+  }
   const { data, error } = await service.rpc("settle_module_continue", {
     p_user_id: who.id,
     p_card_id: cardId,
     p_admin: who.admin,
   });
-  if (error) return { outcome: "error" };
+  if (error) {
+    await logError({
+      source: "settleSavedModule",
+      message: error.message || "settle_module_continue failed",
+      error,
+      context: { cardId },
+      user: { id: who.id, label: who.label },
+    });
+    return { outcome: "error" };
+  }
   if (data == null) return { outcome: "denied" };
   const settle = readSettle(data);
-  if (!settle) return { outcome: "error" };
+  if (!settle) {
+    await logError({
+      source: "settleSavedModule",
+      message: "settle result did not parse",
+      context: { cardId },
+      user: { id: who.id, label: who.label },
+    });
+    return { outcome: "error" };
+  }
   return { outcome: "ok", settle };
 }

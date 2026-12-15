@@ -5,6 +5,7 @@ import type {
   ModuleStatus,
 } from "@/lib/curriculum";
 import { allParsed, embedded, isRecord, text, whole } from "@/lib/db-row";
+import { logError } from "@/lib/logger";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 
@@ -227,11 +228,25 @@ export async function loadStudyCurriculum(): Promise<
   try {
     const supabase = await createClient();
     const { data, error } = await supabase.from("modules").select(STUDENT_CURRICULUM);
-    if (error || !Array.isArray(data)) return { ok: false };
+    if (error || !Array.isArray(data)) {
+      await logError({
+        source: "loadStudyCurriculum",
+        message: error?.message ?? "curriculum rows did not parse",
+        error,
+      });
+      return { ok: false };
+    }
     const modules = readModules(data, false);
-    if (!modules) return { ok: false };
+    if (!modules) {
+      await logError({
+        source: "loadStudyCurriculum",
+        message: "curriculum rows did not parse",
+      });
+      return { ok: false };
+    }
     return { ok: true, modules };
-  } catch {
+  } catch (error) {
+    await logError({ source: "loadStudyCurriculum", message: "load failed", error });
     return { ok: false };
   }
 }
@@ -254,18 +269,33 @@ export async function loadOwnerCurriculum(): Promise<
       compileResult.error ||
       !Array.isArray(modulesResult.data)
     ) {
+      await logError({
+        source: "loadOwnerCurriculum",
+        message:
+          modulesResult.error?.message ??
+          compileResult.error?.message ??
+          "owner curriculum rows did not parse",
+        error: modulesResult.error ?? compileResult.error,
+      });
       return { ok: false };
     }
     const modules = readModules(modulesResult.data, true);
     const compileFails = allParsed(embedded(compileResult.data).map(readCompileFail));
-    if (!modules || !compileFails) return { ok: false };
+    if (!modules || !compileFails) {
+      await logError({
+        source: "loadOwnerCurriculum",
+        message: "owner curriculum rows did not parse",
+      });
+      return { ok: false };
+    }
     compileFails.sort(byOrder);
     return {
       ok: true,
       modules,
       compileFailTests: compileFails.map((item) => item.test),
     };
-  } catch {
+  } catch (error) {
+    await logError({ source: "loadOwnerCurriculum", message: "load failed", error });
     return { ok: false };
   }
 }
@@ -345,7 +375,14 @@ function readCompileFail(value: unknown) {
 /** Exercise checks for the scoring action. Uses the service-role key. */
 export async function loadScoredExercise(cardId: string): Promise<ScoredExerciseResult> {
   const supabase = createServiceClient();
-  if (!supabase) return { ok: false, reason: "unavailable" };
+  if (!supabase) {
+    await logError({
+      source: "loadScoredExercise",
+      message: "service client unavailable",
+      context: { cardId },
+    });
+    return { ok: false, reason: "unavailable" };
+  }
 
   const [{ data: exercise, error: exerciseError }, { data: compileRows, error: compileError }] =
     await Promise.all([
@@ -355,14 +392,36 @@ export async function loadScoredExercise(cardId: string): Promise<ScoredExercise
       ),
     ]);
 
-  if (exerciseError || compileError) return { ok: false, reason: "unavailable" };
+  if (exerciseError || compileError) {
+    await logError({
+      source: "loadScoredExercise",
+      message: exerciseError?.message ?? compileError?.message ?? "exercise load failed",
+      error: exerciseError ?? compileError,
+      context: { cardId },
+    });
+    return { ok: false, reason: "unavailable" };
+  }
   if (!exercise) return { ok: false, reason: "missing" };
 
   const exerciseRow = exercise as unknown;
-  if (!isRecord(exerciseRow)) return { ok: false, reason: "unavailable" };
+  if (!isRecord(exerciseRow)) {
+    await logError({
+      source: "loadScoredExercise",
+      message: "exercise row did not parse",
+      context: { cardId },
+    });
+    return { ok: false, reason: "unavailable" };
+  }
   const hiddenTests = parsedTests(exerciseRow.hidden_tests);
   const compileFails = allParsed(embedded(compileRows).map(readCompileFail));
-  if (!hiddenTests || !compileFails) return { ok: false, reason: "unavailable" };
+  if (!hiddenTests || !compileFails) {
+    await logError({
+      source: "loadScoredExercise",
+      message: "exercise checks did not parse",
+      context: { cardId },
+    });
+    return { ok: false, reason: "unavailable" };
+  }
   compileFails.sort(byOrder);
   return {
     ok: true,
