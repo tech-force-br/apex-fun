@@ -28,6 +28,13 @@ import { useExercisePassed, usePassingCode, useProgressActions } from "@/lib/stu
 import { richTextIsBlank } from "@/lib/rich-text";
 import { studyCopy } from "@/lib/study-copy";
 
+/**
+ * Longest we wait for a re-validate run before we give the card back.
+ * A run that never settles must not leave Validate spinning and the editor
+ * read-only forever (specs/05-cards-and-navigation.md).
+ */
+const VALIDATE_TIMEOUT_MS = 60_000;
+
 function blockLearnerClipboard(event: { preventDefault(): void }) {
   event.preventDefault();
 }
@@ -127,7 +134,13 @@ function StudyExerciseView({
     finished,
     copy,
   });
-  const visibleAdvance = earnedAdvance ? advance : undefined;
+  // While a re-validate is running, keep Continue off the card until the run
+  // returns. It comes back on a pass and on a fail, so a failed retry does not
+  // take it away (specs/05-cards-and-navigation.md). This is the re-validate
+  // path only; the card slide in useCardAdvance still hides Continue for its
+  // whole transition. The validate timeout below bounds how long it can stay
+  // hidden, so a run that never returns cannot hide it forever.
+  const visibleAdvance = earnedAdvance && !running ? advance : undefined;
   const editorCode = code ?? "";
   const showValidate = editorCode.trim().length > 0;
 
@@ -147,7 +160,18 @@ function StudyExerciseView({
     syncSessionCookie(session);
     setRunning(true);
     try {
-      const next = await validateExercise(card.id, code, locale);
+      // Bound the wait: if the runner or the network never answers, give the
+      // editor and Validate back instead of wedging the card.
+      const timedOut = Symbol("validate-timeout");
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const next = await Promise.race([
+        validateExercise(card.id, code, locale),
+        new Promise<typeof timedOut>((resolve) => {
+          timer = setTimeout(() => resolve(timedOut), VALIDATE_TIMEOUT_MS);
+        }),
+      ]);
+      if (timer !== undefined) clearTimeout(timer);
+      if (next === timedOut) return;
       if (next.saved) noteExercise(next.saved);
       if (next.passed && !next.unavailable) {
         discardStoredEditorDraft(card.id);
@@ -211,7 +235,9 @@ function StudyExerciseView({
           disabled={running}
           aria-busy={running}
           aria-label={running ? copy.validating : undefined}
-          className="mt-4 inline-flex cursor-pointer items-center justify-center rounded-md bg-accent px-4 py-2.5 text-sm font-bold text-white hover:bg-[#014486] disabled:opacity-100"
+          className={`mt-4 inline-flex cursor-pointer items-center justify-center rounded-md bg-accent px-4 py-2.5 text-sm font-bold text-white hover:bg-[#014486] disabled:opacity-100 ${
+            running ? "pointer-events-none" : ""
+          }`}
         >
           <ButtonLabel pending={running}>{copy.validate}</ButtonLabel>
         </button>
