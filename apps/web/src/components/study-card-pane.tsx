@@ -11,6 +11,7 @@ import {
   type CardMark,
   type Topic,
 } from "@/lib/curriculum";
+import { paneScrollOffset, rememberPaneScrollOffset } from "@/lib/study-pane-memory";
 import { studyCopy } from "@/lib/study-copy";
 
 export function TopicCardPane({
@@ -29,20 +30,20 @@ export function TopicCardPane({
   const { locale } = useLocale();
   const copy = studyCopy[locale];
   const paneRef = useRef<HTMLElement>(null);
-  const activeRef = useRef<HTMLLIElement>(null);
 
+  // A card click swaps the card route, which remounts this list. Put the list
+  // back where the learner left it so the pane's scrollbar does not move.
   useLayoutEffect(() => {
     const pane = paneRef.current;
-    const item = activeRef.current;
-    if (!pane || !item) return;
-    const paneRect = pane.getBoundingClientRect();
-    const itemRect = item.getBoundingClientRect();
-    if (itemRect.top < paneRect.top) {
-      pane.scrollTop -= paneRect.top - itemRect.top;
-    } else if (itemRect.bottom > paneRect.bottom) {
-      pane.scrollTop += itemRect.bottom - paneRect.bottom;
-    }
-  }, [activeCardId]);
+    if (!pane) return;
+    pane.scrollTop = paneScrollOffset(topic.id);
+    const remember = () => rememberPaneScrollOffset(topic.id, pane.scrollTop);
+    pane.addEventListener("scroll", remember, { passive: true });
+    return () => {
+      remember();
+      pane.removeEventListener("scroll", remember);
+    };
+  }, [topic.id]);
 
   return (
     <nav
@@ -85,7 +86,7 @@ export function TopicCardPane({
           const label = `${name}, ${typeLabel}`;
 
           return (
-            <li key={card.id} ref={current ? activeRef : undefined}>
+            <li key={card.id}>
               {locked ? (
                 <button
                   type="button"
