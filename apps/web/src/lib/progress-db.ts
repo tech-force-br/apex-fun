@@ -14,6 +14,8 @@ export type ModuleSettle = {
   score: ModuleScore;
   /** The module attempt the student is on after this write. 1 when there is no row. */
   attempt: number;
+  /** The reached indexes a miss left, so the client shows the bars the write made. `[]` on a pass. */
+  reached: { topicId: string; index: number }[];
 };
 
 type Caller = { id: string; admin: boolean; label: string };
@@ -513,6 +515,18 @@ function readTopicScore(value: unknown) {
   };
 }
 
+function readReached(value: unknown): { topicId: string; index: number }[] | null {
+  return allParsed(
+    embedded(value).map((row) => {
+      if (!isRecord(row)) return null;
+      const topicId = text(row.topicId);
+      const index = whole(row.index);
+      if (!topicId || index == null || index < 0) return null;
+      return { topicId, index };
+    }),
+  );
+}
+
 function readSettle(value: unknown): ModuleSettle | null {
   if (!isRecord(value) || typeof value.wiped !== "boolean") return null;
   const total = whole(value.total);
@@ -522,9 +536,11 @@ function readSettle(value: unknown): ModuleSettle | null {
   if (attempt == null || attempt < 1) return null;
   const topics = allParsed(embedded(value.topics).map(readTopicScore));
   if (!topics) return null;
+  const reached = readReached(value.reached);
+  if (!reached) return null;
   const score: ModuleScore = { ...moduleFirstTryScore(clean, total), topics };
   if (value.passed !== score.passed) return null;
-  return { wiped: value.wiped, score, attempt };
+  return { wiped: value.wiped, score, attempt, reached };
 }
 
 /**

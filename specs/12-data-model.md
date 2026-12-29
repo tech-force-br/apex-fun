@@ -103,13 +103,13 @@ An exercise row is written by the first scored Run. A scored Run that returns ne
 | `topic_id` | `topics.id`. Part of the primary key |
 | `reached_index` | Furthest card index opened in that topic. The first card is 0 |
 
-`module_progress` is one row per student per module. It stores which attempt of the module the student is on. Added 2026-12-29. The attempt number is the only progress the module restart keeps.
+`module_progress` is one row per student per module. It stores which attempt of the module the student is on. Added 2026-12-29. The attempt number and the module's finished theory cards are the progress the module restart keeps.
 
 | Column | Meaning |
 |---|---|
 | `user_id` | `profiles.id`. Part of the primary key |
 | `module_id` | `modules.id`. Part of the primary key |
-| `attempt` | Runs from 1. Starts at 1. It increases by 1 only when a Continue on the last card of the last topic misses the 90% line and that same transaction wipes the module's rows. It never decreases. A pass leaves it as it is |
+| `attempt` | Runs from 1. Starts at 1. It increases by 1 only when a Continue on the last card of the last topic misses the 90% line and that same transaction wipes the module's exercise rows and keeps its theory cards. It never decreases. A pass leaves it as it is |
 
 A module with no row is attempt 1. The row is not reused as a score. The score is counted from `progress`, not here.
 
@@ -119,7 +119,7 @@ Migration `20261229180415` adds the table. Migration `20261229180658` backfills 
 
 Row level security is on. `anon` has no grants. A signed-in student can read their own rows. The owner can read every row. The progress screen still shows only accounts whose `environment` matches the running app, because local and production share one database and a policy cannot tell which app is asking.
 
-The browser cannot insert, update, or delete `progress`, `topic_progress`, or `module_progress`. The server action that scored the Run is the only writer of `passed`, `first_run_clean`, `attempt_count`, and `passing_code`. It uses the service-role key. Continue writes `finished` through a server action with the same key. Opening a further card writes `topic_progress` through a server action. Continue on the last card of the last topic is one transaction with that key. When the 90% line is met, it sets `finished` on the card and leaves `module_progress` as it is. When it is not, the same transaction deletes that user’s `progress` rows for every card in the module and that user’s `topic_progress` rows for every topic in the module, does not leave the card finished, and raises that user’s `module_progress.attempt` for the module by 1. The delete removes `passing_code` with the row. `module_progress` is not deleted, so the attempt number survives the restart and the next attempt is attempt + 1. The browser also removes this device's local-storage drafts for those exercises. The draft key is the card id.
+The browser cannot insert, update, or delete `progress`, `topic_progress`, or `module_progress`. The server action that scored the Run is the only writer of `passed`, `first_run_clean`, `attempt_count`, and `passing_code`. It uses the service-role key. Continue writes `finished` through a server action with the same key. Opening a further card writes `topic_progress` through a server action. Continue on the last card of the last topic is one transaction with that key. When the 90% line is met, it sets `finished` on the card and leaves `module_progress` as it is. When it is not, the same transaction deletes that user’s `progress` rows for the module’s **exercise** cards, writes the module’s **theory** cards back as finished, raises that user’s `topic_progress` rows for every topic in the module to the last finished card from the start of that topic, does not leave the card finished, and raises that user’s `module_progress.attempt` for the module by 1. The transaction returns the reached indexes it left, and the open page shows those rows, so the topic bars match the write instead of recomputing the boundary in the browser. The delete removes `passing_code` with the row. The module’s theory cards stay finished, so the next attempt does not re-read them. `module_progress` is not deleted, so the attempt number survives the restart and the next attempt is attempt + 1. The browser also removes this device's local-storage drafts for those exercises. The draft key is the card id.
 
 The study pages read the signed-in student’s rows and show them. After a write succeeds, the open page shows the saved row. A reload reads the account again. Finished cards, scores, passing code, the topic bar, and the module attempt number are not kept in the browser. The exercise draft in local storage is the only student work kept there. The hold that leaves the restarted card on screen until the student leaves it is not saved.
 

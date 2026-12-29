@@ -44,7 +44,7 @@ type ProgressActions = {
   finish: (cardId: string) => Promise<WriteOutcome>;
   reach: (topicId: string, index: number) => Promise<void>;
   settleModule: (
-    module: { id: string; topics: { id: string; cards: { id: string }[] }[] },
+    module: { id: string; topics: { id: string; cards: { id: string; type: string }[] }[] },
     cardId: string,
   ) => Promise<SettleResult>;
   noteExercise: (saved: SavedExercise) => void;
@@ -153,7 +153,7 @@ export function StudyProgressProvider({
 
   const settleModule = useCallback(
     async (
-      module: { id: string; topics: { id: string; cards: { id: string }[] }[] },
+      module: { id: string; topics: { id: string; cards: { id: string; type: string }[] }[] },
       cardId: string,
     ): Promise<SettleResult> => {
       const result = await saveModuleSettle(cardId);
@@ -164,19 +164,36 @@ export function StudyProgressProvider({
       if (result.settle.wiped) {
         const cardIds = module.topics.flatMap((topic) => topic.cards.map((card) => card.id));
         clearModuleEditorDrafts(cardIds);
-        const topicIds = new Set(module.topics.map((topic) => topic.id));
-        const dropped = new Set(cardIds);
-        setState((current) => ({
-          finished: new Set([...current.finished].filter((id) => !dropped.has(id))),
-          reached: new Map([...current.reached].filter(([id]) => !topicIds.has(id))),
-          firstClean: new Map([...current.firstClean].filter(([id]) => !dropped.has(id))),
-          passingCode: new Map(
-            [...current.passingCode].filter(([id]) => !dropped.has(id)),
+        // A miss keeps the module's theory cards finished and wipes only the
+        // module's exercise work, the same set the SQL deletes: drop the
+        // exercise rows and leave every theory row finished.
+        const dropped = new Set(
+          module.topics.flatMap((topic) =>
+            topic.cards.filter((card) => card.type === "exercise").map((card) => card.id),
           ),
-          passed: new Set([...current.passed].filter((id) => !dropped.has(id))),
-          moduleAttempts: new Map(current.moduleAttempts).set(moduleId, attempt),
-          pinnedCardId: cardId,
-        }));
+        );
+        // The topic bars follow the kept theory. The transaction reports the
+        // reached indexes it wrote, so the open page shows those rows instead of
+        // recomputing the boundary rule.
+        const raised = result.settle.reached;
+        setState((current) => {
+          const reached = new Map(current.reached);
+          for (const { topicId, index } of raised) {
+            const prev = reached.get(topicId) ?? 0;
+            if (index > prev) reached.set(topicId, index);
+          }
+          return {
+            finished: new Set([...current.finished].filter((id) => !dropped.has(id))),
+            reached,
+            firstClean: new Map([...current.firstClean].filter(([id]) => !dropped.has(id))),
+            passingCode: new Map(
+              [...current.passingCode].filter(([id]) => !dropped.has(id)),
+            ),
+            passed: new Set([...current.passed].filter((id) => !dropped.has(id))),
+            moduleAttempts: new Map(current.moduleAttempts).set(moduleId, attempt),
+            pinnedCardId: cardId,
+          };
+        });
       } else {
         setState((current) => {
           const moduleAttempts = new Map(current.moduleAttempts).set(moduleId, attempt);

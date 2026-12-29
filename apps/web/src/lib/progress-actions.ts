@@ -31,7 +31,7 @@ export async function saveReachedTopic(
   return reachSavedTopic(topicId, index);
 }
 
-/** Last card of the last topic. Finishes the card, or wipes the module. */
+/** Last card of the last topic. Finishes the card, or wipes the module's exercise work. */
 export async function saveModuleSettle(cardId: string): Promise<SettleOutcome> {
   if (!cardIdOk(cardId)) return { outcome: "denied" };
   return settleSavedModule(cardId);
