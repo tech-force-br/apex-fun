@@ -329,6 +329,7 @@ type ModuleStatusCopy = {
   comingLater: string;
   moduleTopicsDone: (percent: number) => string;
   moduleAttemptHint: string;
+  moduleAttemptDoneHint: (attempt: number) => string;
 };
 
 export type ModuleStopConnector = "left" | "right" | "down";
@@ -456,7 +457,14 @@ export function ModuleStop({
           transitionTypes={drillForward}
         >
           {attempt > 1 ? (
-            <ModuleAttemptBadge attempt={attempt} hint={copy.moduleAttemptHint} />
+            <ModuleAttemptBadge
+              attempt={attempt}
+              hint={
+                state.kind === "done"
+                  ? copy.moduleAttemptDoneHint(attempt)
+                  : copy.moduleAttemptHint
+              }
+            />
           ) : null}
           {leading}
           <span

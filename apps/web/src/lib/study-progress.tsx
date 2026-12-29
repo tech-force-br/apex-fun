@@ -7,6 +7,7 @@ import {
   saveFinishedCard,
   saveModuleSettle,
   saveReachedTopic,
+  settleTestModule,
 } from "@/lib/progress-actions";
 import {
   emptyProgress,
@@ -25,6 +26,9 @@ import {
  * Writes go to the database first. This updates only after a write succeeds.
  * A reload replaces it from the account. The exercise draft stays in local storage.
  */
+
+/** Keep in step with the `settle_test_module` SQL placeholder. */
+const TEST_SETTLE_PASSING_CODE = "// seeded by the topics-page helper";
 
 type ProgressState = {
   finished: ReadonlySet<string>;
@@ -47,6 +51,14 @@ type ProgressActions = {
   clearPin: (cardId: string) => void;
   /** Owner only. Clears account progress for the signed-in user. */
   reset: (moduleId?: string) => Promise<ResetResult>;
+  /**
+   * Owner only. Fills the signed-in owner's account for one module so the
+   * Continue on the module's last card passes or fails the 90% line.
+   */
+  settleTest: (
+    module: { id: string; topics: { id: string; cards: { id: string; type: string }[] }[] },
+    pass: boolean,
+  ) => Promise<SettleTestResult>;
 };
 
 /** The settle write's answer. `error` is a failed write the learner can retry. */
@@ -58,6 +70,12 @@ export type SettleResult =
 /** The reset write's answer. `error` is a failed write the owner can retry. */
 export type ResetResult =
   | { outcome: "ok"; removed: number }
+  | { outcome: "denied" }
+  | { outcome: "error" };
+
+/** The topics-page settle test's answer. `error` is a failed write the owner can retry. */
+export type SettleTestResult =
+  | { outcome: "ok"; written: number }
   | { outcome: "denied" }
   | { outcome: "error" };
 
@@ -90,7 +108,7 @@ export function StudyProgressProvider({
   children,
 }: {
   initial: SavedProgress;
-  modules: { id: string; topics: { id: string; cards: { id: string }[] }[] }[];
+  modules: { id: string; topics: { id: string; cards: { id: string; type: string }[] }[] }[];
   children: ReactNode;
 }) {
   const [state, setState] = useState(() => stateFromSaved(initial));
@@ -103,7 +121,7 @@ export function StudyProgressProvider({
         module.id,
         module.topics.map((topic) => ({
           id: topic.id,
-          cards: topic.cards.map((card) => ({ id: card.id })),
+          cards: topic.cards.map((card) => ({ id: card.id, type: card.type })),
         })),
       ]),
     ),
@@ -237,9 +255,58 @@ export function StudyProgressProvider({
     return result;
   }, [moduleTopics]);
 
+  const settleTest = useCallback(
+    async (
+      module: { id: string; topics: { id: string; cards: { id: string; type: string }[] }[] },
+      pass: boolean,
+    ): Promise<SettleTestResult> => {
+      const result = await settleTestModule(module.id, pass);
+      if (result.outcome !== "ok") return result;
+      // Mirror the rows the helper wrote: every card before the module's last
+      // card is finished, and every exercise card is passed. Only firstRunClean
+      // follows the pass flag. The last card stays unfinished; when it is an
+      // exercise it is still passed, so its Continue shows and the settle takes
+      // it (the pass/miss is decided by first_run_clean, not by passed).
+      const lastTopic = module.topics[module.topics.length - 1];
+      const lastCard = lastTopic?.cards[lastTopic.cards.length - 1];
+      const lastCardId = lastCard?.id ?? null;
+      const cards = module.topics.flatMap((topic) => topic.cards);
+      setState((current) => {
+        const finished = new Set(current.finished);
+        const firstClean = new Map(current.firstClean);
+        const passingCode = new Map(current.passingCode);
+        const passed = new Set(current.passed);
+        for (const card of cards) {
+          if (card.type !== "exercise") {
+            // The helper writes a finished row only for theory cards before the
+            // last card. A theory last card gets no row (the SQL deletes the
+            // module's rows first), so clear any stale finished entry to match.
+            if (card.id === lastCardId) finished.delete(card.id);
+            else finished.add(card.id);
+            continue;
+          }
+          firstClean.set(card.id, pass);
+          passingCode.set(card.id, TEST_SETTLE_PASSING_CODE);
+          passed.add(card.id);
+          if (card.id !== lastCardId) finished.add(card.id);
+          else finished.delete(card.id);
+        }
+        const reached = new Map(current.reached);
+        for (const topic of module.topics) {
+          const lastIndex = Math.max(topic.cards.length - 1, 0);
+          const prev = reached.get(topic.id) ?? 0;
+          if (lastIndex > prev) reached.set(topic.id, lastIndex);
+        }
+        return { ...current, finished, firstClean, passingCode, passed, reached };
+      });
+      return result;
+    },
+    [],
+  );
+
   const actions = useMemo<ProgressActions>(
-    () => ({ finish, reach, settleModule, noteExercise, clearPin, reset }),
-    [finish, reach, settleModule, noteExercise, clearPin, reset],
+    () => ({ finish, reach, settleModule, noteExercise, clearPin, reset, settleTest }),
+    [finish, reach, settleModule, noteExercise, clearPin, reset, settleTest],
   );
 
   return (

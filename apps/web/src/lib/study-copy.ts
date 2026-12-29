@@ -49,6 +49,7 @@ export const studyCopy: Record<
     moduleScore: (percent: number, clean: number, total: number) => string;
     moduleAttempt: (attempt: number) => string;
     moduleAttemptHint: string;
+    moduleAttemptDoneHint: (attempt: number) => string;
     share: string;
     home: string;
     restart: string;
@@ -59,6 +60,8 @@ export const studyCopy: Record<
     tryAgain: string;
     resetProgress: string;
     resetModule: string;
+    completeModule: string;
+    failModule: string;
   }
 > = {
   en: {
@@ -94,6 +97,8 @@ export const studyCopy: Record<
     moduleAttempt: (attempt) => `Attempt ${attempt}`,
     moduleAttemptHint:
       "You did not reach 90% on a previous try, so this module restarted. This shows which attempt you are on.",
+    moduleAttemptDoneHint: (attempt) =>
+      `It took you ${attempt} attempts to complete this module.`,
     share: "Share",
     home: "Home",
     restart: "Restart",
@@ -103,7 +108,9 @@ export const studyCopy: Record<
     errorBody: "We could not save your progress. Please try again later.",
     tryAgain: "Try again",
     resetProgress: "Reset progress",
-    resetModule: "Reset module progress",
+    resetModule: "Reset",
+    completeModule: "Complete",
+    failModule: "Fail",
   },
   "pt-BR": {
     title: "Módulos",
@@ -138,6 +145,8 @@ export const studyCopy: Record<
     moduleAttempt: (attempt) => `Tentativa ${attempt}`,
     moduleAttemptHint:
       "Você não atingiu 90% em uma tentativa anterior, então este módulo reiniciou. Isto mostra em qual tentativa você está.",
+    moduleAttemptDoneHint: (attempt) =>
+      `Você levou ${attempt} tentativas para concluir este módulo.`,
     share: "Compartilhar",
     home: "Início",
     restart: "Reiniciar",
@@ -147,6 +156,8 @@ export const studyCopy: Record<
     errorBody: "Não conseguimos salvar seu progresso. Tente de novo mais tarde.",
     tryAgain: "Tentar de novo",
     resetProgress: "Reiniciar progresso",
-    resetModule: "Reiniciar progresso do módulo",
+    resetModule: "Reiniciar",
+    completeModule: "Completar",
+    failModule: "Reprovar",
   },
 };

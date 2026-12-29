@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { drillBack } from "@/components/study-drill-transition";
 import { StudyPending, useStudyGate } from "@/components/study-gate";
 import { StudyResetProgress } from "@/components/study-reset-progress";
+import { StudyTestSettle } from "@/components/study-test-settle";
 import { TopicPathRow } from "@/components/study-row";
 import { useLocale } from "@/components/locale-provider";
 import {
@@ -47,7 +48,12 @@ export function StudyModuleView({ modules }: { modules: CurriculumModule[] }) {
         <h1 className="text-3xl font-bold tracking-tight text-ink">
           {selected.names[locale]}
         </h1>
-        {unlockAll ? <StudyResetProgress moduleId={selected.id} /> : null}
+        {unlockAll ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <StudyTestSettle module={selected} />
+            <StudyResetProgress moduleId={selected.id} />
+          </div>
+        ) : null}
       </div>
 
       <ol className="mt-8" aria-labelledby="topic-list-label">

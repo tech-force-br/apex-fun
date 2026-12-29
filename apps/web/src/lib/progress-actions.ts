@@ -5,8 +5,10 @@ import {
   reachSavedTopic,
   resetSavedProgress,
   settleSavedModule,
+  settleTestModuleProgress,
   type ResetOutcome,
   type SettleOutcome,
+  type SettleTestOutcome,
   type WriteOutcome,
 } from "@/lib/progress-db";
 
@@ -41,4 +43,16 @@ export async function resetProgress(
 ): Promise<ResetOutcome> {
   if (moduleId !== undefined && !cardIdOk(moduleId)) return { outcome: "denied" };
   return resetSavedProgress(moduleId);
+}
+
+/**
+ * Owner only. Fills the signed-in owner's account for one module so the
+ * Continue on that module's last card passes or fails the 90% line.
+ */
+export async function settleTestModule(
+  moduleId: string,
+  pass: boolean,
+): Promise<SettleTestOutcome> {
+  if (!cardIdOk(moduleId) || typeof pass !== "boolean") return { outcome: "denied" };
+  return settleTestModuleProgress(moduleId, pass);
 }

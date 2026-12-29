@@ -589,6 +589,59 @@ export type ResetOutcome =
   | { outcome: "error" };
 
 /**
+ * What the topics-page settle test wrote.
+ * `denied` is an expected refusal (a signed-in account that is not the owner).
+ * `error` is a failed write the owner can retry.
+ */
+export type SettleTestOutcome =
+  | { outcome: "ok"; written: number }
+  | { outcome: "denied" }
+  | { outcome: "error" };
+
+/**
+ * Owner only. Fills the signed-in owner's account with progress for one module
+ * so the Continue on that module's last card either passes (when `pass` is
+ * true) or fails the 90% line (when it is false). The card stays open; the
+ * helper only writes the rows the last Continue reads. The module attempt row
+ * is left as it is.
+ */
+export async function settleTestModuleProgress(
+  moduleId: string,
+  pass: boolean,
+): Promise<SettleTestOutcome> {
+  const who = await caller();
+  const service = createServiceClient();
+  if (!who) return { outcome: "error" };
+  if (!who.admin) return { outcome: "denied" };
+  if (!service) {
+    await logError({
+      source: "settleTestModuleProgress",
+      message: "service client unavailable",
+      context: { moduleId, pass },
+      user: { id: who.id, label: who.label },
+    });
+    return { outcome: "error" };
+  }
+  const { data, error } = await service.rpc("settle_test_module", {
+    p_user_id: who.id,
+    p_module_id: moduleId,
+    p_pass: pass,
+  });
+  if (error) {
+    await logError({
+      source: "settleTestModuleProgress",
+      message: error.message || "settle_test_module failed",
+      error,
+      context: { moduleId, pass },
+      user: { id: who.id, label: who.label },
+    });
+    return { outcome: "error" };
+  }
+  const written = whole(data);
+  return { outcome: "ok", written: written ?? 0 };
+}
+
+/**
  * Owner only. Clears account progress for the signed-in user, so only the
  * logged-in account is reset. With a `moduleId` it clears that one module:
  * that module's `progress` and `topic_progress` rows plus its
