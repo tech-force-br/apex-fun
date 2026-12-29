@@ -50,7 +50,7 @@ On restart:
 
 ## Results modal
 
-Continue on the last card of the last topic is one write. The write marks that card finished when the 90% line is met. When it is not, the same write deletes the module's rows and does not leave the card finished. After that write succeeds, the topic bar eases to 100% and confetti plays from the Continue button. This happens on a pass and on a miss. The results modal opens after that fill has started, about 500ms later, the same time as the bar ease. The page stays on the card until the student leaves it.
+Continue on the last card of the last topic is one write. The write marks that card finished when the 90% line is met. When it is not, the same write deletes the module's rows and does not leave the card finished. After that write succeeds, the topic bar eases to 100%. On a pass, confetti plays from the Continue button. On a miss there is no confetti, neither from the button nor in the modal. The results modal opens after that fill has started, about 500ms later, the same time as the bar ease. The page stays on the card until the student leaves it.
 
 Until the student leaves, the topic bar stays at 100% on that card. A reload follows the rows from that write.
 
@@ -66,7 +66,7 @@ It does **not** list which exercises were not clean.
   - Home, with a house icon, in the darker blue `#032d60`. It opens the module list.
   - Share, with a share icon, in the normal blue `#0176d3`, at the far right. It does nothing yet. Sharing is not wired.
   - An X at the top right. It closes the modal and stays on the card.
-- **Miss** → the modal says this module starts again. The title uses `#ba0517`. The restart above already ran in the Continue write. Confetti has already played. The modal has:
+- **Miss** → the modal says this module starts again. The title uses `#ba0517`. The restart above already ran in the Continue write. No confetti plays on a miss, and the bar still eases to 100%. The modal has:
   - Home, with a house icon, in the darker blue `#032d60`. It opens the module list.
   - Restart, with a restart icon, in the normal blue `#0176d3`, at the far right. It opens this module’s topic list.
   - An X at the top right. It closes the modal and stays on the card. Continue does not come back. The bar stays at 100% until the student leaves.
