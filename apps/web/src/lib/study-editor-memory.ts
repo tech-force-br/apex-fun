@@ -77,3 +77,32 @@ export function clearModuleEditorDrafts(cardIds: readonly string[]) {
     writeStoredDraft(cardId, "");
   }
 }
+
+/**
+ * Drop a card from this tab's live map, without touching local storage.
+ * A reset clears the stored draft with `clearModuleEditorDrafts`; this also
+ * forgets the live copy, so opening the card reads the saved passing code from
+ * the account instead of the edit the reset threw away.
+ */
+export function forgetEditedDrafts(cardIds: readonly string[]) {
+  for (const cardId of cardIds) {
+    cancelPendingWrite(cardId);
+    drafts.delete(cardId);
+  }
+}
+
+/**
+ * Clear this device's drafts for every card in `cardIds`, live and stored.
+ * The account-wide reset uses this with the whole catalog's card ids: a draft
+ * can sit on a card that has no account progress row (an exercise opened and
+ * typed into, but never run), so a card-id list taken from the account rows
+ * would miss it. Only `localStorage` keys for the given cards are removed; the
+ * reset does not touch other storage.
+ */
+export function clearAllEditorDrafts(cardIds: readonly string[]) {
+  for (const cardId of new Set([...drafts.keys(), ...cardIds])) {
+    cancelPendingWrite(cardId);
+    drafts.delete(cardId);
+    writeStoredDraft(cardId, "");
+  }
+}

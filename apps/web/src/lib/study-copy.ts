@@ -57,6 +57,8 @@ export const studyCopy: Record<
     errorTitle: string;
     errorBody: string;
     tryAgain: string;
+    resetProgress: string;
+    resetModule: string;
   }
 > = {
   en: {
@@ -100,6 +102,8 @@ export const studyCopy: Record<
     errorTitle: "Something went wrong",
     errorBody: "We could not save your progress. Please try again later.",
     tryAgain: "Try again",
+    resetProgress: "Reset progress",
+    resetModule: "Reset module progress",
   },
   "pt-BR": {
     title: "Módulos",
@@ -142,5 +146,7 @@ export const studyCopy: Record<
     errorTitle: "Algo deu errado",
     errorBody: "Não conseguimos salvar seu progresso. Tente de novo mais tarde.",
     tryAgain: "Tentar de novo",
+    resetProgress: "Reiniciar progresso",
+    resetModule: "Reiniciar progresso do módulo",
   },
 };

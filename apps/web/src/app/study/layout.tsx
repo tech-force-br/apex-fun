@@ -19,7 +19,7 @@ export default async function StudyLayout({ children }: { children: ReactNode })
   return (
     <SignedInFrame>
       {saved.ok && curriculum.ok ? (
-        <StudyProgressProvider initial={saved.progress}>
+        <StudyProgressProvider initial={saved.progress} modules={curriculum.modules}>
           <StudyCurriculumProvider modules={curriculum.modules}>
             {children}
           </StudyCurriculumProvider>

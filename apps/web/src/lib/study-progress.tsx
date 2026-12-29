@@ -1,22 +1,24 @@
 "use client";
 
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useMemo,
-  useState,
-  type ReactNode,
-} from "react";
+import { createContext, useContext, type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import type { ModuleScore } from "@/lib/module-score";
 import {
+  resetProgress,
   saveFinishedCard,
   saveModuleSettle,
   saveReachedTopic,
 } from "@/lib/progress-actions";
-import type { SavedExercise, SavedProgress } from "@/lib/progress-types";
+import {
+  emptyProgress,
+  type SavedExercise,
+  type SavedProgress,
+} from "@/lib/progress-types";
 import type { WriteOutcome } from "@/lib/progress-db";
-import { clearModuleEditorDrafts } from "@/lib/study-editor-memory";
+import {
+  clearAllEditorDrafts,
+  clearModuleEditorDrafts,
+  forgetEditedDrafts,
+} from "@/lib/study-editor-memory";
 
 /**
  * The open page's copy of the account rows.
@@ -43,11 +45,19 @@ type ProgressActions = {
   ) => Promise<SettleResult>;
   noteExercise: (saved: SavedExercise) => void;
   clearPin: (cardId: string) => void;
+  /** Owner only. Clears account progress for the signed-in user. */
+  reset: (moduleId?: string) => Promise<ResetResult>;
 };
 
 /** The settle write's answer. `error` is a failed write the learner can retry. */
 export type SettleResult =
   | { outcome: "ok"; score: ModuleScore }
+  | { outcome: "denied" }
+  | { outcome: "error" };
+
+/** The reset write's answer. `error` is a failed write the owner can retry. */
+export type ResetResult =
+  | { outcome: "ok"; removed: number }
   | { outcome: "denied" }
   | { outcome: "error" };
 
@@ -76,12 +86,28 @@ function stateFromSaved(saved: SavedProgress): ProgressState {
 
 export function StudyProgressProvider({
   initial,
+  modules,
   children,
 }: {
   initial: SavedProgress;
+  modules: { id: string; topics: { id: string; cards: { id: string }[] }[] }[];
   children: ReactNode;
 }) {
   const [state, setState] = useState(() => stateFromSaved(initial));
+  // Module structure for the last loaded catalog, so a module reset can drop
+  // only that module's rows. Initialized once; the catalog is content, which
+  // the open page keeps.
+  const moduleTopics = useRef(
+    new Map(
+      modules.map((module) => [
+        module.id,
+        module.topics.map((topic) => ({
+          id: topic.id,
+          cards: topic.cards.map((card) => ({ id: card.id })),
+        })),
+      ]),
+    ),
+  );
 
   const finish = useCallback(async (cardId: string) => {
     const outcome = await saveFinishedCard(cardId);
@@ -165,9 +191,55 @@ export function StudyProgressProvider({
     );
   }, []);
 
+  const reset = useCallback(async (moduleId?: string): Promise<ResetResult> => {
+    const result = await resetProgress(moduleId);
+    if (result.outcome !== "ok") return result;
+    // The device's drafts are cleared for the cards in scope only, outside the
+    // state updater so a StrictMode double-invoke cannot run it twice. A module
+    // reset touches that module's cards; the map's reset touches the whole
+    // catalog, including a card with a draft but no account row yet. Prefer-
+    // local drafts are deleted (the edit is gone); stored-only drafts are pulled
+    // off local storage and deleted (the saved passing code comes back).
+    const catalogCards = [...moduleTopics.current.values()].flatMap((topics) =>
+      topics.flatMap((topic) => topic.cards.map((card) => card.id)),
+    );
+    if (moduleId === undefined) {
+      clearAllEditorDrafts(catalogCards);
+    } else {
+      const scopeCards =
+        moduleTopics.current
+          .get(moduleId)
+          ?.flatMap((topic) => topic.cards.map((card) => card.id)) ?? [];
+      clearModuleEditorDrafts(scopeCards);
+      forgetEditedDrafts(scopeCards);
+    }
+    setState((current) => {
+      if (moduleId === undefined) return stateFromSaved(emptyProgress);
+      const topics = moduleTopics.current.get(moduleId) ?? [];
+      const topicIds = new Set(topics.map((topic) => topic.id));
+      const dropped = new Set(
+        topics.flatMap((topic) => topic.cards.map((card) => card.id)),
+      );
+      return {
+        finished: new Set([...current.finished].filter((id) => !dropped.has(id))),
+        reached: new Map([...current.reached].filter(([id]) => !topicIds.has(id))),
+        firstClean: new Map([...current.firstClean].filter(([id]) => !dropped.has(id))),
+        passingCode: new Map(
+          [...current.passingCode].filter(([id]) => !dropped.has(id)),
+        ),
+        passed: new Set([...current.passed].filter((id) => !dropped.has(id))),
+        moduleAttempts: new Map(
+          [...current.moduleAttempts].filter(([id]) => id !== moduleId),
+        ),
+        pinnedCardId: current.pinnedCardId,
+      };
+    });
+    return result;
+  }, [moduleTopics]);
+
   const actions = useMemo<ProgressActions>(
-    () => ({ finish, reach, settleModule, noteExercise, clearPin }),
-    [finish, reach, settleModule, noteExercise, clearPin],
+    () => ({ finish, reach, settleModule, noteExercise, clearPin, reset }),
+    [finish, reach, settleModule, noteExercise, clearPin, reset],
   );
 
   return (

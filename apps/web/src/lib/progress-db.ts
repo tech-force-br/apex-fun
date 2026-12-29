@@ -577,3 +577,53 @@ export async function settleSavedModule(cardId: string): Promise<SettleOutcome> 
   }
   return { outcome: "ok", settle };
 }
+
+/**
+ * What a reset writes.
+ * `denied` is a signed-in account that is not the owner. `error` is a failed
+ * write the owner can retry.
+ */
+export type ResetOutcome =
+  | { outcome: "ok"; removed: number }
+  | { outcome: "denied" }
+  | { outcome: "error" };
+
+/**
+ * Owner only. Clears account progress for the signed-in user, so only the
+ * logged-in account is reset. With a `moduleId` it clears that one module:
+ * that module's `progress` and `topic_progress` rows plus its
+ * `module_progress` row, so the module attempt returns to 1. With no
+ * `moduleId` it clears every module, which is what the study map's button does.
+ * The caller drops this device's exercise drafts for the same cards.
+ */
+export async function resetSavedProgress(moduleId?: string): Promise<ResetOutcome> {
+  const who = await caller();
+  const service = createServiceClient();
+  if (!who) return { outcome: "error" };
+  if (!who.admin) return { outcome: "denied" };
+  if (!service) {
+    await logError({
+      source: "resetSavedProgress",
+      message: "service client unavailable",
+      context: { moduleId: moduleId ?? null },
+      user: { id: who.id, label: who.label },
+    });
+    return { outcome: "error" };
+  }
+  const { data, error } = await service.rpc("reset_student_progress", {
+    p_user_id: who.id,
+    p_module_id: moduleId ?? null,
+  });
+  if (error) {
+    await logError({
+      source: "resetSavedProgress",
+      message: error.message || "reset_student_progress failed",
+      error,
+      context: { moduleId: moduleId ?? null },
+      user: { id: who.id, label: who.label },
+    });
+    return { outcome: "error" };
+  }
+  const removed = whole(data);
+  return { outcome: "ok", removed: removed ?? 0 };
+}

@@ -123,6 +123,15 @@ The browser cannot insert, update, or delete `progress`, `topic_progress`, or `m
 
 The study pages read the signed-in student’s rows and show them. After a write succeeds, the open page shows the saved row. A reload reads the account again. Finished cards, scores, passing code, the topic bar, and the module attempt number are not kept in the browser. The exercise draft in local storage is the only student work kept there. The hold that leaves the restarted card on screen until the student leaves it is not saved.
 
+### Reset (owner only)
+
+The owner sees a Reset progress button in two places, and each has its own scope.
+
+- On the study map (`/study`, the modules page) the button clears the account’s whole progress.
+- On a module page (`/study/<module>`) the button clears that module only.
+
+Either call clears the same rows a module restart clears — the `progress` rows for that scope’s cards and the `topic_progress` rows for that scope’s topics — and also clears the `module_progress` row for each module in scope, so its attempt returns to 1. It is one service-role call, `public.reset_student_progress(p_user_id, p_module_id)`. A null module id is the whole account; a module id is that module. The reset server action passes the signed-in owner’s own id, so only the logged-in account is reset. This device’s exercise drafts for the cards in scope are cleared with it. The button resets right away on click, with no confirmation step and no result message: the reset progress UI is the feedback. While the reset is in flight the button shows a spinner and does not accept a click. A student never sees the button and the server action refuses a caller that is not `private.is_admin()`. This is unlike a module restart, which keeps `module_progress`; a reset returns the rows in scope to the state they would have on a first visit. No confirmation phrase. Added 2026-12-29.
+
 ## Logs
 
 `logs` holds backend errors returned to a caller. Only errors are written for now. `environment` is `local` or `production`, set from the running app like `profiles.environment`. Local and production share this table; a dashboard filters on the column.

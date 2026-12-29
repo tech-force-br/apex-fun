@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { drillBack } from "@/components/study-drill-transition";
 import { StudyPending, useStudyGate } from "@/components/study-gate";
+import { StudyResetProgress } from "@/components/study-reset-progress";
 import { TopicPathRow } from "@/components/study-row";
 import { useLocale } from "@/components/locale-provider";
 import {
@@ -42,9 +43,12 @@ export function StudyModuleView({ modules }: { modules: CurriculumModule[] }) {
       >
         {copy.topicsTitle}
       </p>
-      <h1 className="mt-1 text-3xl font-bold tracking-tight text-ink">
-        {selected.names[locale]}
-      </h1>
+      <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-3xl font-bold tracking-tight text-ink">
+          {selected.names[locale]}
+        </h1>
+        {unlockAll ? <StudyResetProgress moduleId={selected.id} /> : null}
+      </div>
 
       <ol className="mt-8" aria-labelledby="topic-list-label">
         {selected.topics.map((topic, topicIndex) => {

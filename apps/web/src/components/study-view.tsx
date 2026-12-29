@@ -1,6 +1,7 @@
 "use client";
 
 import { ModuleGlyph, ModuleStop, type ModuleStopConnector } from "@/components/study-row";
+import { StudyResetProgress } from "@/components/study-reset-progress";
 import { useLocale } from "@/components/locale-provider";
 import type { CurriculumModule } from "@/lib/curriculum";
 import { useUnlockAll } from "@/lib/student-view";
@@ -49,9 +50,12 @@ export function StudyView({ modules }: { modules: CurriculumModule[] }) {
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-10 sm:px-6">
       <header className="border-b border-line pb-6">
-        <h1 id="module-list-label" className="text-3xl font-bold tracking-tight text-ink">
-          {copy.title}
-        </h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 id="module-list-label" className="text-3xl font-bold tracking-tight text-ink">
+            {copy.title}
+          </h1>
+          {unlockAll ? <StudyResetProgress /> : null}
+        </div>
       </header>
 
       <ol

@@ -3,7 +3,9 @@
 import {
   finishSavedCard,
   reachSavedTopic,
+  resetSavedProgress,
   settleSavedModule,
+  type ResetOutcome,
   type SettleOutcome,
   type WriteOutcome,
 } from "@/lib/progress-db";
@@ -31,4 +33,12 @@ export async function saveReachedTopic(
 export async function saveModuleSettle(cardId: string): Promise<SettleOutcome> {
   if (!cardIdOk(cardId)) return { outcome: "denied" };
   return settleSavedModule(cardId);
+}
+
+/** Owner only. Clears account progress for the signed-in user. */
+export async function resetProgress(
+  moduleId?: string,
+): Promise<ResetOutcome> {
+  if (moduleId !== undefined && !cardIdOk(moduleId)) return { outcome: "denied" };
+  return resetSavedProgress(moduleId);
 }
