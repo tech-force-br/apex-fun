@@ -32,6 +32,8 @@ export function AdminCardForm({
   title,
   initial,
   issues,
+  saving,
+  saved,
   onDirty,
   onSave,
   onRemove,
@@ -39,6 +41,8 @@ export function AdminCardForm({
   title: string;
   initial: CardDraft;
   issues: SaveIssue[];
+  saving: boolean;
+  saved: boolean;
   onDirty: () => void;
   onSave: (draft: CardDraft) => void;
   onRemove?: () => void;
@@ -62,6 +66,10 @@ export function AdminCardForm({
       title={title}
       issueMessages={issues.map((issue) => copy.issue(issue))}
       saveLabel={copy.save}
+      savingLabel={copy.saving}
+      savedLabel={copy.saved}
+      saving={saving}
+      saved={saved}
       removeLabel={copy.remove}
       onSave={() => onSave(draft)}
       onRemove={onRemove}

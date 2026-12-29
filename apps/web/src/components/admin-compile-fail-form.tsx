@@ -25,11 +25,15 @@ import type { ExerciseCheck } from "@/lib/score-run";
 export function AdminCompileFailForm({
   initial,
   issues,
+  saved,
+  saving,
   onDirty,
   onSave,
 }: {
   initial: CompileFailTest[];
   issues: SaveIssue[];
+  saved: boolean;
+  saving: boolean;
   onDirty: () => void;
   onSave: (draft: CompileFailTest[]) => void;
 }) {
@@ -55,7 +59,7 @@ export function AdminCompileFailForm({
   }
 
   async function runPreview(test: CompileFailTest) {
-    if (locked) return;
+    if (locked || saving) return;
     syncSessionCookie(session);
     setRunningId(test.id);
     try {
@@ -71,6 +75,10 @@ export function AdminCompileFailForm({
       title={copy.compileFailTests}
       issueMessages={issues.map((issue) => copy.issue(issue))}
       saveLabel={copy.save}
+      savingLabel={copy.saving}
+      savedLabel={copy.saved}
+      saving={saving}
+      saved={saved}
       removeLabel={copy.remove}
       onSave={() => onSave(tests)}
     >

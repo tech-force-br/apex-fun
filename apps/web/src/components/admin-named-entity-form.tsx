@@ -14,6 +14,8 @@ export function AdminModuleForm({
   title,
   initial,
   issues,
+  saving,
+  saved,
   onDirty,
   onSave,
   onRemove,
@@ -21,6 +23,8 @@ export function AdminModuleForm({
   title: string;
   initial: ModuleDraft;
   issues: SaveIssue[];
+  saving: boolean;
+  saved: boolean;
   onDirty: () => void;
   onSave: (draft: ModuleDraft) => void;
   onRemove?: () => void;
@@ -39,6 +43,10 @@ export function AdminModuleForm({
       title={title}
       issueMessages={issues.map((issue) => copy.issue(issue))}
       saveLabel={copy.save}
+      savingLabel={copy.saving}
+      savedLabel={copy.saved}
+      saving={saving}
+      saved={saved}
       removeLabel={copy.remove}
       onSave={() => onSave(draft)}
       onRemove={onRemove}
@@ -70,6 +78,8 @@ export function AdminTopicForm({
   title,
   initial,
   issues,
+  saving,
+  saved,
   onDirty,
   onSave,
   onRemove,
@@ -77,6 +87,8 @@ export function AdminTopicForm({
   title: string;
   initial: TopicDraft;
   issues: SaveIssue[];
+  saving: boolean;
+  saved: boolean;
   onDirty: () => void;
   onSave: (draft: TopicDraft) => void;
   onRemove?: () => void;
@@ -95,6 +107,10 @@ export function AdminTopicForm({
       title={title}
       issueMessages={issues.map((issue) => copy.issue(issue))}
       saveLabel={copy.save}
+      savingLabel={copy.saving}
+      savedLabel={copy.saved}
+      saving={saving}
+      saved={saved}
       removeLabel={copy.remove}
       onSave={() => onSave(draft)}
       onRemove={onRemove}

@@ -46,7 +46,7 @@ Row level security is on.
 
 ## Content (owner-edited)
 
-Curriculum is shared. These tables have no `environment` column. Ids are text, the same kind of id the app already uses (`variables`, a topic slug, or a new uuid). `sort_order` starts at 0. Ties break by id. Deleting a module deletes its topics, cards, and checks. A card’s type does not change. A theory row can exist only on a theory card. An exercise row can exist only on an exercise card.
+Curriculum is shared. These tables have no `environment` column. Ids are text, the same kind of id the app already uses (`variables`, a topic slug, or a new uuid). A shared compile-fail test id is a new uuid, created by the app when the owner adds a test, so the builder has no id field. `sort_order` starts at 0. Ties break by id. Deleting a module deletes its topics, cards, and checks. A card’s type does not change. A theory row can exist only on a theory card. An exercise row can exist only on an exercise card.
 
 Rich text is the HTML the editor already stores, including an inline image.
 
@@ -73,7 +73,7 @@ Row level security is on. `anon` has no grants. Writes use `private.is_admin()`.
 - The owner can create, read, update, and delete every content row.
 - The browser does not load checks. The study map and the card pages do not receive them. The scoring server action reads them with the service-role key when it scores a run.
 
-The create migration starts these tables empty. Migration `20261201164049_seed_curriculum` loads the curriculum that was in the repo at the time. The app no longer keeps a TypeScript copy. The study map, the module and card pages, and the student scoring action read these tables. Those pages load modules, topics, cards, theory bodies, exercise prompts, and theory samples with the signed-in session. The scoring action reads `hidden_tests`, `value_replacements`, and `compile_fail_tests` with the service-role key. The admin builder loads the same rows, including checks, for an owner, and does not write them yet. Account progress is the `progress` table below.
+The create migration starts these tables empty. Migration `20261201164049_seed_curriculum` loads the curriculum that was in the repo at the time. The app no longer keeps a TypeScript copy. The study map, the module and card pages, and the student scoring action read these tables. Those pages load modules, topics, cards, theory bodies, exercise prompts, and theory samples with the signed-in session. The scoring action reads `hidden_tests`, `value_replacements`, and `compile_fail_tests` with the service-role key. The admin builder loads the same rows, including checks, for an owner. On 2026-12-29 the builder save writes those rows back to Supabase through one owner-only server action (owner is `private.is_admin()`), so content lives in Supabase as the single source. Account progress is the `progress` table below.
 
 ## Progress
 

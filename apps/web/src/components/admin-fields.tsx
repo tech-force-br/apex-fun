@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, type ReactNode } from "react";
+import { RunSpinner } from "@/components/check-result";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import type { LocalizedText } from "@/lib/curriculum";
 
@@ -163,6 +164,10 @@ export function AdminForm({
   title,
   issueMessages,
   saveLabel,
+  savingLabel,
+  savedLabel,
+  saving = false,
+  saved = false,
   removeLabel,
   onSave,
   onRemove,
@@ -171,6 +176,10 @@ export function AdminForm({
   title: string;
   issueMessages: string[];
   saveLabel: string;
+  savingLabel?: string;
+  savedLabel?: string;
+  saving?: boolean;
+  saved?: boolean;
   removeLabel: string;
   onSave: () => void;
   onRemove?: () => void;
@@ -181,6 +190,7 @@ export function AdminForm({
       className="space-y-5"
       onSubmit={(event) => {
         event.preventDefault();
+        if (saving) return;
         onSave();
       }}
     >
@@ -189,6 +199,10 @@ export function AdminForm({
       <IssueList messages={issueMessages} />
       <AdminFormActions
         saveLabel={saveLabel}
+        savingLabel={savingLabel}
+        savedLabel={savedLabel}
+        saving={saving}
+        saved={saved}
         removeLabel={removeLabel}
         onSave={onSave}
         onRemove={onRemove}
@@ -199,32 +213,53 @@ export function AdminForm({
 
 export function AdminFormActions({
   saveLabel,
+  savingLabel,
+  savedLabel,
+  saving = false,
+  saved = false,
   removeLabel,
   onSave,
   onRemove,
 }: {
   saveLabel: string;
+  savingLabel?: string;
+  savedLabel?: string;
+  saving?: boolean;
+  saved?: boolean;
   removeLabel: string;
   onSave: () => void;
   onRemove?: () => void;
 }) {
   return (
-    <div className="flex flex-wrap gap-3">
+    <div className="flex flex-wrap items-center gap-3">
       <button
         type="button"
         onClick={onSave}
-        className="cursor-pointer rounded-md bg-accent px-4 py-2.5 text-sm font-bold text-white hover:bg-[#014486]"
+        disabled={saving}
+        aria-busy={saving}
+        className={`inline-flex cursor-pointer items-center gap-2 rounded-md bg-accent px-4 py-2.5 text-sm font-bold text-white hover:bg-[#014486] disabled:opacity-100 ${
+          saving ? "pointer-events-none" : ""
+        }`}
       >
-        {saveLabel}
+        {saving ? <RunSpinner /> : null}
+        {saving && savingLabel ? savingLabel : saveLabel}
       </button>
       {onRemove ? (
         <button
           type="button"
           onClick={onRemove}
-          className="cursor-pointer rounded-md border border-line bg-white px-4 py-2.5 text-sm font-bold text-ink hover:bg-space"
+          disabled={saving}
+          className={`cursor-pointer rounded-md border border-line bg-white px-4 py-2.5 text-sm font-bold text-ink hover:bg-space disabled:opacity-100 ${
+            saving ? "pointer-events-none" : ""
+          }`}
         >
           {removeLabel}
         </button>
+      ) : null}
+      {saved && savedLabel ? (
+        <p className="text-sm font-bold text-accent-deep" role="status">
+          {savedLabel}
+        </p>
       ) : null}
     </div>
   );

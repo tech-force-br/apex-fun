@@ -56,11 +56,19 @@ Each test has:
 
 Owner admin lives at `/admin` after mock sign-in. The builder creates and edits modules, topic folders, theory cards, and exercise cards. Cards can be reordered inside a topic. The shared compile-fail list has its own screen in that builder. Save still follows the bilingual / hidden-test rules above.
 
-Edits apply only in the browser tab’s memory. Refresh loads the curriculum saved in Supabase, including the compile-fail list and each exercise’s checks. This builder reads those tables and does not write them yet.
+### Save writes to Supabase (2026-12-29)
+
+Save now writes the builder to Supabase. A save that passes the rules above is sent to one owner-only server action, which upserts every edited module, topic, card, theory body, exercise prompt, hidden test, value replacement, and compile-fail test, deletes the rows the owner removed, and then revalidates the study pages. The action runs only for the owner (`profiles.is_admin`), so a student session cannot write content. The browser never receives the service-role key. Content tables stay shared: the whole site reads one curriculum.
+
+A save is not instant, so the Save button shows a spinner and is disabled until the write returns, the same rule as [06-exercise-checks.md](06-exercise-checks.md) and [07-student-ui.md](07-student-ui.md). A failed write keeps the edits in the tab and tells the owner the save did not stick, so nothing is silently lost.
+
+The action does not trust the tab. It re-runs the save rules above on the payload it receives and refuses a save that breaks one. It also refuses a save with no modules, because the write replaces the shared curriculum and an empty payload would remove every row. Both refusals leave the saved curriculum untouched and tell the owner the save was blocked.
+
+Refresh loads the curriculum saved in Supabase, including the compile-fail list and each exercise’s checks. After a save, the study map and the student check read the saved rows.
 
 Run preview of a shared compile-fail test sends that draft and scores that test only. Run preview of a run-clean test sends that draft, including its value replacements, and the compile-fail list saved in this tab, then follows the check order in [06-exercise-checks.md](06-exercise-checks.md) for that sample and that one test.
 
-Not in this slice: student progress view. Edits are still tab memory, so preview sends the draft test to the action. Study pages show the Supabase curriculum, not unsaved builder edits. A student check loads the exercise and the shared compile-fail list from Supabase with the service-role key and does not use unsaved admin edits.
+Not in this slice: student progress view. Study pages show the Supabase curriculum after a save. A student check loads the exercise and the shared compile-fail list from Supabase with the service-role key and does not use unsaved admin edits.
 
 ## Related
 

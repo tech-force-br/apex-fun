@@ -1129,5 +1129,7 @@ String summary = ''Guests: '' + guestCount + '' Fee: '' + fee;');
 
 insert into public.compile_fail_tests (id, sort_order, preview_code, match_text, message_en, message_pt_br)
 values
-('missing-semicolon', 0, 'Integer seatCount = 3', 'missing '';''', 'There is a semicolon (;) missing somewhere.', 'Tem um ponto e vírgula (;) faltando em algum lugar.'),
-('double-quotes', 1, 'String name = "Carl";', 'token recognition error at: ''"''', 'Use single quotes instead of double quotes.', 'Use aspas simples em vez de aspas duplas.');
+('1b773269-5f1b-43c8-a419-42939ce11356', 0, 'Integer seatCount = 3', 'missing '';''', 'There is a semicolon (;) missing somewhere.', 'Tem um ponto e vírgula (;) faltando em algum lugar.'),
+('1bcbed60-a5fb-48b3-809a-8e6a4934a682', 1, 'String name = "Carl";', 'token recognition error at: ''"''', 'Use single quotes instead of double quotes.', 'Use aspas simples em vez de aspas duplas.'),
+('497385ff-d902-46d1-9432-f09b50d926ee', 2, 'Integer i;
+Integer i;', 'Duplicate variable', 'Variables with the same name cannot be declared more than once.', 'Variáveis com o mesmo nome não podem ser declaradas mais de uma vez.');

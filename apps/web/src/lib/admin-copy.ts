@@ -7,6 +7,8 @@ export const adminCopy: Record<
     title: string;
     intro: string;
     saved: string;
+    saving: string;
+    saveFailed: string;
     save: string;
     remove: string;
     discardConfirm: string;
@@ -75,7 +77,9 @@ export const adminCopy: Record<
     title: "Content admin",
     intro:
       "Create and edit modules, topic folders, cards, and the shared compile-fail tests.",
-    saved: "Saved in this tab.",
+    saved: "Saved.",
+    saving: "Saving…",
+    saveFailed: "The save did not reach the server. Your edits are still in this tab.",
     save: "Save",
     remove: "Remove",
     discardConfirm: "Discard unsaved changes?",
@@ -182,7 +186,9 @@ export const adminCopy: Record<
     title: "Admin de conteúdo",
     intro:
       "Crie e edite módulos, pastas de tópicos, cards e os testes de falha de compilação compartilhados.",
-    saved: "Salvo nesta aba.",
+    saved: "Salvo.",
+    saving: "Salvando…",
+    saveFailed: "O salvamento não chegou ao servidor. Suas edições continuam nesta aba.",
     save: "Salvar",
     remove: "Remover",
     discardConfirm: "Descartar alterações não salvas?",

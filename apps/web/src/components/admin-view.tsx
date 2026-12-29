@@ -19,6 +19,8 @@ import {
   createCard,
   createModule,
   createTopic,
+  currentCompileFailTests,
+  currentModules,
   emptyExerciseDraft,
   emptyTheoryDraft,
   moveCard,
@@ -36,6 +38,7 @@ import {
   type SaveIssue,
   type StoreResult,
 } from "@/lib/curriculum-store";
+import { saveCurriculum } from "@/lib/curriculum-actions";
 import {
   emptyLocalizedText,
   getCard,
@@ -59,10 +62,13 @@ export function AdminView({
   const [selection, setSelection] = useState<AdminSelection>({ kind: "pick" });
   const [issues, setIssues] = useState<SaveIssue[]>([]);
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const dirtyRef = useRef(false);
   const nonceRef = useRef(0);
 
   function requestSelect(next: AdminSelection) {
+    if (saving) return;
     if (
       dirtyRef.current &&
       selectionKey(next) !== selectionKey(selection) &&
@@ -73,6 +79,7 @@ export function AdminView({
     dirtyRef.current = false;
     setIssues([]);
     setSaved(false);
+    setSaveError(null);
     setSelection(next);
   }
 
@@ -86,20 +93,42 @@ export function AdminView({
     return nonceRef.current;
   }
 
+  // The store already holds the edit (the UI is instant). Push the whole
+  // curriculum to Supabase, then mark saved or show why it did not stick.
+  async function persist(next: AdminSelection) {
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const result = await saveCurriculum(
+        currentModules(),
+        currentCompileFailTests(),
+      );
+      if (!result.ok) {
+        setSaveError(result.message);
+        setSaved(false);
+        return;
+      }
+      dirtyRef.current = false;
+      setIssues([]);
+      setSaveError(null);
+      setSaved(true);
+      setSelection(next);
+    } catch {
+      setSaveError(copy.saveFailed);
+      setSaved(false);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   function afterSave(next: AdminSelection) {
-    dirtyRef.current = false;
-    setIssues([]);
-    setSaved(true);
-    setSelection(next);
+    void persist(next);
   }
 
   function confirmRemove(run: () => void, next: AdminSelection) {
     if (!window.confirm(copy.removeConfirm)) return;
     run();
-    dirtyRef.current = false;
-    setIssues([]);
-    setSaved(false);
-    setSelection(next);
+    void persist(next);
   }
 
   function remove() {
@@ -167,7 +196,15 @@ export function AdminView({
       </div>
 
       <section className="min-w-0 rounded-lg border border-line bg-white p-6">
-        {saved ? (
+        {saving ? (
+          <p className="mb-4 text-sm font-bold text-muted" role="status">
+            {copy.saving}
+          </p>
+        ) : saveError ? (
+          <p className="mb-4 text-sm font-bold text-[#ba0517]" role="alert">
+            {saveError}
+          </p>
+        ) : saved ? (
           <p className="mb-4 text-sm font-bold text-accent-deep" role="status">
             {copy.saved}
           </p>
@@ -179,6 +216,8 @@ export function AdminView({
           modules={modules}
           compileFail={compileFail}
           issues={issues}
+          saved={saved}
+          saving={saving}
           onDirty={markDirty}
           onReject={setIssues}
           onSaved={afterSave}
@@ -194,6 +233,8 @@ function Editor({
   modules,
   compileFail,
   issues,
+  saved,
+  saving,
   onDirty,
   onReject,
   onSaved,
@@ -203,6 +244,8 @@ function Editor({
   modules: CurriculumModule[];
   compileFail: CompileFailTest[];
   issues: SaveIssue[];
+  saved: boolean;
+  saving: boolean;
   onDirty: () => void;
   onReject: (issues: SaveIssue[]) => void;
   onSaved: (next: AdminSelection) => void;
@@ -224,6 +267,8 @@ function Editor({
       <AdminCompileFailForm
         initial={structuredClone(compileFail)}
         issues={issues}
+        saved={saved}
+        saving={saving}
         onDirty={onDirty}
         onSave={(draft) =>
           apply(saveCompileFailTests(draft), () => ({ kind: "compile-fail" }))
@@ -250,6 +295,8 @@ function Editor({
         title={copy.newModule}
         initial={{ names: { ...emptyLocalizedText }, status: "coming_later" }}
         issues={issues}
+        saving={saving}
+        saved={saved}
         onDirty={onDirty}
         onSave={(draft) =>
           apply(createModule(draft), (moduleId) => ({
@@ -269,6 +316,8 @@ function Editor({
         title={selected.names[locale]}
         initial={{ names: { ...selected.names }, status: selected.status }}
         issues={issues}
+        saving={saving}
+        saved={saved}
         onDirty={onDirty}
         onSave={(draft) =>
           apply(updateModule(selection.moduleId, draft), (moduleId) => ({
@@ -287,6 +336,8 @@ function Editor({
         title={copy.newTopic}
         initial={{ names: { ...emptyLocalizedText } }}
         issues={issues}
+        saving={saving}
+        saved={saved}
         onDirty={onDirty}
         onSave={(draft) =>
           apply(createTopic(selection.moduleId, draft), (topicId) => ({
@@ -310,6 +361,8 @@ function Editor({
         title={topic.names[locale]}
         initial={{ names: { ...topic.names } }}
         issues={issues}
+        saving={saving}
+        saved={saved}
         onDirty={onDirty}
         onSave={(draft) =>
           apply(
@@ -338,6 +391,8 @@ function Editor({
             : emptyExerciseDraft()
         }
         issues={issues}
+        saving={saving}
+        saved={saved}
         onDirty={onDirty}
         onSave={(draft) =>
           apply(createCard(selection.moduleId, selection.topicId, draft), (cardId) => ({
@@ -363,6 +418,8 @@ function Editor({
       }
       initial={cardToDraft(card)}
       issues={issues}
+      saving={saving}
+      saved={saved}
       onDirty={onDirty}
       onSave={(draft) =>
         apply(
