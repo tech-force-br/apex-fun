@@ -1,14 +1,22 @@
 import type {
   CompileFailTest,
   CurriculumModule,
+  ExerciseCard,
   HiddenTest,
   ModuleStatus,
+  TheoryCard,
 } from "@/lib/curriculum";
 import { allParsed, embedded, isRecord, text, whole } from "@/lib/db-row";
 import { logError } from "@/lib/logger";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 
+/**
+ * Structure only: module and topic names, card ids, order, and type.
+ * Card bodies are deferred per topic and load on the card page instead, so a
+ * large catalog does not ship its card text to the map and module pages.
+ * See specs/12-data-model.md (bodies are deferred per topic).
+ */
 const STUDENT_CURRICULUM = `
   id,
   name_en,
@@ -23,17 +31,23 @@ const STUDENT_CURRICULUM = `
     cards (
       id,
       card_type,
-      sort_order,
-      theory_cards (
-        body_en,
-        body_pt_br,
-        sample_apex
-      ),
-      exercises (
-        prompt_en,
-        prompt_pt_br
-      )
+      sort_order
     )
+  )
+`;
+
+/** One topic's card bodies, loaded by the card page for its own topic. */
+const TOPIC_BODIES = `
+  id,
+  card_type,
+  theory_cards (
+    body_en,
+    body_pt_br,
+    sample_apex
+  ),
+  exercises (
+    prompt_en,
+    prompt_pt_br
   )
 `;
 
@@ -122,11 +136,25 @@ function moduleStatus(value: unknown): ModuleStatus | null {
   return null;
 }
 
-function theoryCard(row: Record<string, unknown>) {
+function theoryCard(row: Record<string, unknown>, includeBodies: boolean) {
   const id = text(row.id);
   const sortOrder = whole(row.sort_order);
+  if (!id || sortOrder == null) return null;
+  if (!includeBodies) {
+    return {
+      sortOrder,
+      id,
+      card: {
+        id,
+        type: "theory" as const,
+        bodies: { en: "", "pt-BR": "" },
+        sampleApex: "",
+        bodiesLoaded: false,
+      },
+    };
+  }
   const theory = embedded(row.theory_cards)[0];
-  if (!id || sortOrder == null || !isRecord(theory)) return null;
+  if (!isRecord(theory)) return null;
   const en = text(theory.body_en);
   const pt = text(theory.body_pt_br);
   const sampleApex = text(theory.sample_apex);
@@ -139,15 +167,34 @@ function theoryCard(row: Record<string, unknown>) {
       type: "theory" as const,
       bodies: { en, "pt-BR": pt },
       sampleApex,
+      bodiesLoaded: true,
     },
   };
 }
 
-function exerciseCard(row: Record<string, unknown>, includeChecks: boolean) {
+function exerciseCard(
+  row: Record<string, unknown>,
+  includeChecks: boolean,
+  includeBodies: boolean,
+) {
   const id = text(row.id);
   const sortOrder = whole(row.sort_order);
+  if (!id || sortOrder == null) return null;
+  if (!includeBodies) {
+    return {
+      sortOrder,
+      id,
+      card: {
+        id,
+        type: "exercise" as const,
+        prompts: { en: "", "pt-BR": "" },
+        hiddenTests: [],
+        bodiesLoaded: false,
+      },
+    };
+  }
   const exercise = embedded(row.exercises)[0];
-  if (!id || sortOrder == null || !isRecord(exercise)) return null;
+  if (!isRecord(exercise)) return null;
   const en = text(exercise.prompt_en);
   const pt = text(exercise.prompt_pt_br);
   if (en == null || pt == null) return null;
@@ -163,25 +210,38 @@ function exerciseCard(row: Record<string, unknown>, includeChecks: boolean) {
       type: "exercise" as const,
       prompts: { en, "pt-BR": pt },
       hiddenTests,
+      bodiesLoaded: true,
     },
   };
 }
 
-function readCard(value: unknown, includeChecks: boolean) {
+function readCard(
+  value: unknown,
+  includeChecks: boolean,
+  includeBodies: boolean,
+) {
   if (!isRecord(value)) return null;
-  if (value.card_type === "theory") return theoryCard(value);
-  if (value.card_type === "exercise") return exerciseCard(value, includeChecks);
+  if (value.card_type === "theory") return theoryCard(value, includeBodies);
+  if (value.card_type === "exercise") {
+    return exerciseCard(value, includeChecks, includeBodies);
+  }
   return null;
 }
 
-function readTopic(value: unknown, includeChecks: boolean) {
+function readTopic(
+  value: unknown,
+  includeChecks: boolean,
+  includeBodies: boolean,
+) {
   if (!isRecord(value)) return null;
   const id = text(value.id);
   const sortOrder = whole(value.sort_order);
   const topicNames = names(value);
   if (!id || sortOrder == null || !topicNames) return null;
   const cards = allParsed(
-    embedded(value.cards).map((card) => readCard(card, includeChecks)),
+    embedded(value.cards).map((card) =>
+      readCard(card, includeChecks, includeBodies),
+    ),
   );
   if (!cards) return null;
   cards.sort(byOrder);
@@ -195,6 +255,7 @@ function readTopic(value: unknown, includeChecks: boolean) {
 function readModule(
   value: unknown,
   includeChecks: boolean,
+  includeBodies: boolean,
 ): { sortOrder: number; id: string; module: CurriculumModule } | null {
   if (!isRecord(value)) return null;
   const id = text(value.id);
@@ -203,7 +264,9 @@ function readModule(
   const moduleNames = names(value);
   if (!id || sortOrder == null || !status || !moduleNames) return null;
   const topics = allParsed(
-    embedded(value.topics).map((topic) => readTopic(topic, includeChecks)),
+    embedded(value.topics).map((topic) =>
+      readTopic(topic, includeChecks, includeBodies),
+    ),
   );
   if (!topics) return null;
   topics.sort(byOrder);
@@ -214,14 +277,24 @@ function readModule(
   };
 }
 
-function readModules(data: unknown[], includeChecks: boolean) {
-  const modules = allParsed(data.map((item) => readModule(item, includeChecks)));
+function readModules(
+  data: unknown[],
+  includeChecks: boolean,
+  includeBodies: boolean,
+) {
+  const modules = allParsed(
+    data.map((item) => readModule(item, includeChecks, includeBodies)),
+  );
   if (!modules) return null;
   modules.sort(byOrder);
   return modules.map((item) => item.module);
 }
 
-/** Modules, topics, and cards for a signed-in student. Checks stay out of this payload. */
+/**
+ * Modules, topics, and card structure for a signed-in student.
+ * Card bodies are left out; the card page loads its topic's bodies instead.
+ * Checks stay out of this payload.
+ */
 export async function loadStudyCurriculum(): Promise<
   { ok: true; modules: CurriculumModule[] } | { ok: false }
 > {
@@ -236,7 +309,7 @@ export async function loadStudyCurriculum(): Promise<
       });
       return { ok: false };
     }
-    const modules = readModules(data, false);
+    const modules = readModules(data, false, false);
     if (!modules) {
       await logError({
         source: "loadStudyCurriculum",
@@ -251,7 +324,99 @@ export async function loadStudyCurriculum(): Promise<
   }
 }
 
-/** Owner builder load. Checks are included. Row level security still hides them from a student. */
+/**
+ * One topic's card bodies for the card page.
+ * The signed-in student reads theory bodies, exercise prompts, and samples;
+ * checks stay out. A body for a card the map already listed fills its topic.
+ */
+export type CardBody =
+  | { id: string; type: "theory"; bodies: TheoryCard["bodies"]; sampleApex: string }
+  | { id: string; type: "exercise"; prompts: ExerciseCard["prompts"] };
+
+export type TopicBodiesResult =
+  | { ok: true; bodies: CardBody[] }
+  | { ok: false };
+
+/**
+ * `cardId` is the card the URL asked for. When given, the topic must contain it;
+ * a crossed topic/card address is refused instead of shipping the topic's bodies.
+ * A caller that only needs the topic's bodies omits it.
+ */
+export async function loadTopicBodies(
+  topicId: string,
+  cardId?: string,
+): Promise<TopicBodiesResult> {
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("cards")
+      .select(TOPIC_BODIES)
+      .eq("topic_id", topicId);
+    if (error || !Array.isArray(data)) {
+      await logError({
+        source: "loadTopicBodies",
+        message: error?.message ?? "topic bodies did not parse",
+        error,
+        context: { topicId },
+      });
+      return { ok: false };
+    }
+    const bodies: CardBody[] = [];
+    for (const row of data) {
+      const parsed = readCardBody(row);
+      if (!parsed) {
+        await logError({
+          source: "loadTopicBodies",
+          message: "topic body row did not parse",
+          context: { topicId },
+        });
+        return { ok: false };
+      }
+      bodies.push(parsed);
+    }
+    // The card the URL asked for is not in this topic, so the address is
+    // crossed. The client gate redirects a URL like this; fail the read here so
+    // the topic's bodies are not sent for a card the page will not show.
+    if (cardId !== undefined && !bodies.some((body) => body.id === cardId)) {
+      await logError({
+        source: "loadTopicBodies",
+        message: "requested card is not in the topic",
+        context: { topicId, cardId },
+      });
+      return { ok: false };
+    }
+    return { ok: true, bodies };
+  } catch (error) {
+    await logError({ source: "loadTopicBodies", message: "load failed", error, context: { topicId } });
+    return { ok: false };
+  }
+}
+
+function readCardBody(value: unknown): CardBody | null {
+  if (!isRecord(value)) return null;
+  const id = text(value.id);
+  if (!id) return null;
+  if (value.card_type === "theory") {
+    const theory = embedded(value.theory_cards)[0];
+    if (!isRecord(theory)) return null;
+    const en = text(theory.body_en);
+    const pt = text(theory.body_pt_br);
+    const sampleApex = text(theory.sample_apex);
+    if (en == null || pt == null || sampleApex == null) return null;
+    return { id, type: "theory", bodies: { en, "pt-BR": pt }, sampleApex };
+  }
+  if (value.card_type === "exercise") {
+    const exercise = embedded(value.exercises)[0];
+    if (!isRecord(exercise)) return null;
+    const en = text(exercise.prompt_en);
+    const pt = text(exercise.prompt_pt_br);
+    if (en == null || pt == null) return null;
+    return { id, type: "exercise", prompts: { en, "pt-BR": pt } };
+  }
+  return null;
+}
+
+/** Owner builder load. Checks and bodies are included. Row level security still hides checks from a student. */
 export async function loadOwnerCurriculum(): Promise<
   | { ok: true; modules: CurriculumModule[]; compileFailTests: CompileFailTest[] }
   | { ok: false }
@@ -279,7 +444,7 @@ export async function loadOwnerCurriculum(): Promise<
       });
       return { ok: false };
     }
-    const modules = readModules(modulesResult.data, true);
+    const modules = readModules(modulesResult.data, true, true);
     const compileFails = allParsed(embedded(compileResult.data).map(readCompileFail));
     if (!modules || !compileFails) {
       await logError({

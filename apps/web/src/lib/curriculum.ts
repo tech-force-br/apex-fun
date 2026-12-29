@@ -41,6 +41,12 @@ export type TheoryCard = {
   type: "theory";
   bodies: LocalizedText;
   sampleApex: string;
+  /**
+   * Explicitly false when this card came from the map or module page read,
+   * which loads structure only. Absent (a loaded card) otherwise. The card
+   * page read for its topic fills the body. See specs/12-data-model.md.
+   */
+  bodiesLoaded?: boolean;
 };
 
 export type ExerciseCard = {
@@ -48,6 +54,8 @@ export type ExerciseCard = {
   type: "exercise";
   prompts: LocalizedText;
   hiddenTests: HiddenTest[];
+  /** Explicitly false on the map and module page reads. Absent when loaded. */
+  bodiesLoaded?: boolean;
 };
 
 export type Card = TheoryCard | ExerciseCard;
@@ -253,7 +261,12 @@ export function cardMark(
   return "later";
 }
 
-/** Card title: the first paragraph of a theory body, or the exercise prompt. */
+/**
+ * Card title: the first paragraph of a theory body, or the exercise prompt.
+ * A card from the map or module page read carries no body, so its title falls
+ * back to the generic theory or exercise wording. The card page read sets the
+ * body and the real title. See specs/12-data-model.md.
+ */
 export function cardLabel(card: Card, locale: Locale) {
   const text =
     card.type === "theory" ? card.bodies[locale] : card.prompts[locale];
