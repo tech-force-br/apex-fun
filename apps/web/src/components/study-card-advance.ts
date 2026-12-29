@@ -62,6 +62,20 @@ type Phase =
   | { kind: "result"; origin: ConfettiOrigin; score: ModuleScore }
   | { kind: "dismissed"; origin: ConfettiOrigin };
 
+/**
+ * Continue fires a confetti burst from the button only when the write passed.
+ * A topic completion (`next`) is always a pass. A module settle (`filling`/
+ * `result`) passes only when the 90% line was met, so a miss shows no confetti.
+ */
+function burstForPhase(phase: Phase | null): ConfettiOrigin | undefined {
+  if (!phase) return undefined;
+  if (phase.kind === "next") return phase.origin;
+  if (phase.kind === "filling" || phase.kind === "result") {
+    return phase.score.passed ? phase.origin : undefined;
+  }
+  return undefined;
+}
+
 export function useCardAdvance({
   selected,
   topic,
@@ -301,7 +315,7 @@ export function useCardAdvance({
   const finish: CardFinish | undefined =
     failed || phase
       ? {
-          burst: phase?.origin,
+          burst: burstForPhase(phase),
           result:
             phase?.kind === "result"
               ? {
