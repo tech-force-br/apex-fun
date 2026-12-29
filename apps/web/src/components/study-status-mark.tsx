@@ -55,3 +55,19 @@ export function LockIcon() {
     </span>
   );
 }
+
+/**
+ * Attempt number on a restarted module. Only shown when the attempt is past the
+ * first. The number is the text, so a screen reader reads it; `title` carries
+ * the plain-language tooltip on hover.
+ */
+export function ModuleAttemptBadge({ attempt, hint }: { attempt: number; hint: string }) {
+  return (
+    <span
+      title={hint}
+      className="absolute -top-2 -right-2 z-20 flex h-6 min-w-6 shrink-0 cursor-default items-center justify-center rounded-full bg-accent-deep px-1.5 text-xs font-bold tabular-nums leading-none text-white ring-2 ring-white"
+    >
+      {attempt}
+    </span>
+  );
+}

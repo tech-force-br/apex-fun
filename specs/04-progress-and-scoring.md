@@ -40,9 +40,10 @@ Superseded: a fixed Variables total of 110 exercises and a complete line of 99 /
 
 On restart:
 
-- Treat the module as if for the first time
+- Treat the module as if for the first time, except that the module attempt number is kept
 - Wipe finished cards, first-try records, progress bars, saved passing code, and this device's exercise drafts for that module
-- That wipe deletes the account's `progress` rows for the module's cards and its `topic_progress` rows
+- That wipe deletes the account's `progress` rows for the module's cards and its `topic_progress` rows. It does not delete the account's `module_progress` row
+- The same write that decided the miss raises that row's `attempt` by 1. A module with no row is attempt 1, so the next attempt is attempt + 1
 - The wipe is the same Continue write that decided the miss. It runs before the bar eases, and it does not leave the last card finished
 - The open card stays on screen until the student leaves it. That hold is not saved. A reload follows the wiped rows
 - Mixed review order stays the same
@@ -88,9 +89,9 @@ It does **not** list which exercises were not clean.
 
 ## What we save
 
-- The account saves finished cards, exercise scores, passing code, and the furthest card reached in each topic. See [12-data-model.md](12-data-model.md).
+- The account saves finished cards, exercise scores, passing code, the furthest card reached in each topic, and the module attempt number. See [12-data-model.md](12-data-model.md).
 - A draft is local storage on this device, one entry per exercise card. The key is the card id. It is written after typing has stopped for 5 seconds. A pass removes that card's entry. A reload restores the last saved draft. The account does not keep it. This draft is the only student work kept in the browser.
-- Continue on a theory card writes that card's progress row. A scored Run writes the exercise row. Continue after a pass marks that exercise finished. Continue on the last card of the last topic is the one write above: it finishes that card, or it deletes the module's rows. The browser cannot write these rows.
+- Continue on a theory card writes that card's progress row. A scored Run writes the exercise row. Continue after a pass marks that exercise finished. Continue on the last card of the last topic is the one write above: it finishes that card, or it deletes the module's rows and raises the module attempt number. The browser cannot write these rows.
 - The open page shows the rows it loaded. After a write succeeds, it shows the saved row. A reload reads the account again.
 - Progress on the account is tied to the student.
 

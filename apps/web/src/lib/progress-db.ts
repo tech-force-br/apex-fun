@@ -12,6 +12,8 @@ import {
 export type ModuleSettle = {
   wiped: boolean;
   score: ModuleScore;
+  /** The module attempt the student is on after this write. 1 when there is no row. */
+  attempt: number;
 };
 
 type Caller = { id: string; admin: boolean; label: string };
@@ -114,8 +116,8 @@ async function cardPlace(cardId: string): Promise<CardPlace | null> {
   return { moduleId, topicId, type };
 }
 
-function readSaved(data: unknown, topics: unknown): SavedProgress | null {
-  if (!Array.isArray(data) || !Array.isArray(topics)) return null;
+function readSaved(data: unknown, topics: unknown, modules: unknown): SavedProgress | null {
+  if (!Array.isArray(data) || !Array.isArray(topics) || !Array.isArray(modules)) return null;
   const finished: string[] = [];
   const exercises: SavedExercise[] = [];
   for (const row of data) {
@@ -139,7 +141,15 @@ function readSaved(data: unknown, topics: unknown): SavedProgress | null {
     if (!topicId || index == null || index < 0) return null;
     reached.push({ topicId, index });
   }
-  return { finished, reached, exercises };
+  const moduleAttempts: SavedProgress["moduleAttempts"] = [];
+  for (const row of modules) {
+    if (!isRecord(row)) return null;
+    const moduleId = text(row.module_id);
+    const attempt = whole(row.attempt);
+    if (!moduleId || attempt == null || attempt < 1) return null;
+    moduleAttempts.push({ moduleId, attempt });
+  }
+  return { finished, reached, exercises, moduleAttempts };
 }
 
 /** The signed-in student's rows. A signed-out request is an empty snapshot. */
@@ -150,7 +160,7 @@ export async function loadSavedProgress(): Promise<
     const supabase = await createClient();
     const { data: userData, error: userError } = await supabase.auth.getUser();
     if (userError || !userData.user) return { ok: true, progress: emptyProgress };
-    const [cards, topics] = await Promise.all([
+    const [cards, topics, modules] = await Promise.all([
       supabase
         .from("progress")
         .select("card_id, finished, passed, first_run_clean, passing_code")
@@ -159,16 +169,23 @@ export async function loadSavedProgress(): Promise<
         .from("topic_progress")
         .select("topic_id, reached_index")
         .eq("user_id", userData.user.id),
+      supabase
+        .from("module_progress")
+        .select("module_id, attempt")
+        .eq("user_id", userData.user.id),
     ]);
-    if (cards.error || topics.error) {
+    if (cards.error || topics.error || modules.error) {
+      const failed = [cards.error, topics.error, modules.error].filter(
+        (error): error is NonNullable<typeof error> => error != null,
+      );
       await logError({
         source: "loadSavedProgress",
-        message: cards.error?.message ?? topics.error?.message ?? "progress load failed",
-        error: cards.error ?? topics.error,
+        message: failed.map((error) => error.message).join("; ") || "progress load failed",
+        error: failed[0],
       });
       return { ok: false };
     }
-    const progress = readSaved(cards.data, topics.data);
+    const progress = readSaved(cards.data, topics.data, modules.data);
     if (!progress) {
       await logError({
         source: "loadSavedProgress",
@@ -500,12 +517,14 @@ function readSettle(value: unknown): ModuleSettle | null {
   if (!isRecord(value) || typeof value.wiped !== "boolean") return null;
   const total = whole(value.total);
   const clean = whole(value.clean);
+  const attempt = whole(value.attempt);
   if (total == null || total < 0 || clean == null || clean < 0 || clean > total) return null;
+  if (attempt == null || attempt < 1) return null;
   const topics = allParsed(embedded(value.topics).map(readTopicScore));
   if (!topics) return null;
   const score: ModuleScore = { ...moduleFirstTryScore(clean, total), topics };
   if (value.passed !== score.passed) return null;
-  return { wiped: value.wiped, score };
+  return { wiped: value.wiped, score, attempt };
 }
 
 /**

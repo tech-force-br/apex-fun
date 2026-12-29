@@ -4,9 +4,10 @@ import { ModuleGlyph, ModuleStop, type ModuleStopConnector } from "@/components/
 import { useLocale } from "@/components/locale-provider";
 import type { CurriculumModule } from "@/lib/curriculum";
 import { useUnlockAll } from "@/lib/student-view";
-import { markCurrentModule, moduleStopState } from "@/lib/module-stop";
+import { markCurrentModule, moduleStopState, type ModuleStopState } from "@/lib/module-stop";
 import { studyCopy } from "@/lib/study-copy";
-import { useFinishedCards, useFirstAttempts } from "@/lib/study-progress";
+import type { Locale } from "@/lib/locale";
+import { useFinishedCards, useFirstAttempts, useModuleAttempt } from "@/lib/study-progress";
 
 /** Modules per row on the study map. The path snakes back on the next row. */
 const MAP_COLUMNS = 4;
@@ -65,19 +66,40 @@ export function StudyView({ modules }: { modules: CurriculumModule[] }) {
               className="relative"
               style={{ gridColumn: cell.column, gridRow: cell.row + 1 }}
             >
-              <ModuleStop
-                name={item.names[locale]}
-                state={state}
-                accessibleLabel={copy.folder}
-                copy={copy}
-                href={`/study/${item.id}`}
-                connector={cell.connector}
-                leading={<ModuleGlyph moduleId={item.id} state={state} />}
-              />
+              <ModuleStopItem item={item} state={state} cell={cell} copy={copy} locale={locale} />
             </li>
           );
         })}
       </ol>
     </main>
+  );
+}
+
+/** One map cell. Reads its own attempt so the hook stays at the top level. */
+function ModuleStopItem({
+  item,
+  state,
+  cell,
+  copy,
+  locale,
+}: {
+  item: CurriculumModule;
+  state: ModuleStopState;
+  cell: { row: number; column: number; connector: ModuleStopConnector | null };
+  copy: (typeof studyCopy)[Locale];
+  locale: Locale;
+}) {
+  const attempt = useModuleAttempt(item.id);
+  return (
+    <ModuleStop
+      name={item.names[locale]}
+      state={state}
+      accessibleLabel={copy.folder}
+      copy={copy}
+      href={`/study/${item.id}`}
+      connector={cell.connector}
+      attempt={attempt}
+      leading={<ModuleGlyph moduleId={item.id} state={state} />}
+    />
   );
 }

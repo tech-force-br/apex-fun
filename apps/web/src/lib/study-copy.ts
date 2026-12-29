@@ -47,6 +47,8 @@ export const studyCopy: Record<
     moduleRestartTitle: string;
     moduleRestartBody: string;
     moduleScore: (percent: number, clean: number, total: number) => string;
+    moduleAttempt: (attempt: number) => string;
+    moduleAttemptHint: string;
     share: string;
     home: string;
     restart: string;
@@ -87,6 +89,9 @@ export const studyCopy: Record<
     moduleRestartBody:
       "Your exercise pass score is under 90%. A true exercise pass only counts when you pass on first try. To make sure that you nail the fundamentals, you must redo the entire module again. Don't give up! Students rarely pass on the first try!",
     moduleScore: (percent, clean, total) => `${percent}% · ${clean} of ${total}`,
+    moduleAttempt: (attempt) => `Attempt ${attempt}`,
+    moduleAttemptHint:
+      "You did not reach 90% on a previous try, so this module restarted. This shows which attempt you are on.",
     share: "Share",
     home: "Home",
     restart: "Restart",
@@ -126,6 +131,9 @@ export const studyCopy: Record<
     moduleRestartBody:
       "Sua pontuação no exercício ficou abaixo de 90%. Um aproveitamento satisfatório só é considerado válido quando você é aprovado logo na primeira tentativa. Para garantir que você domine bem os fundamentos, é necessário refazer todo o módulo. Não desista! É raro que os alunos sejam aprovados logo na primeira tentativa!",
     moduleScore: (percent, clean, total) => `${percent}% · ${clean} de ${total}`,
+    moduleAttempt: (attempt) => `Tentativa ${attempt}`,
+    moduleAttemptHint:
+      "Você não atingiu 90% em uma tentativa anterior, então este módulo reiniciou. Isto mostra em qual tentativa você está.",
     share: "Compartilhar",
     home: "Início",
     restart: "Reiniciar",

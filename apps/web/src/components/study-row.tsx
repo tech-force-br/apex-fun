@@ -13,7 +13,12 @@ import {
 import Link, { useLinkStatus } from "next/link";
 import { ModuleIcon, StudyGlyph } from "@/components/study-marks";
 import { drillForward } from "@/components/study-drill-transition";
-import { DoneCheck, LockIcon, MarkSpinner } from "@/components/study-status-mark";
+import {
+  DoneCheck,
+  LockIcon,
+  MarkSpinner,
+  ModuleAttemptBadge,
+} from "@/components/study-status-mark";
 import type { TopicRowState } from "@/lib/curriculum";
 import type { ModuleStopState } from "@/lib/module-stop";
 
@@ -323,6 +328,7 @@ type ModuleStatusCopy = {
   completed: string;
   comingLater: string;
   moduleTopicsDone: (percent: number) => string;
+  moduleAttemptHint: string;
 };
 
 export type ModuleStopConnector = "left" | "right" | "down";
@@ -419,6 +425,7 @@ export function ModuleStop({
   href,
   leading,
   connector = null,
+  attempt = 1,
 }: {
   name: string;
   state: ModuleStopState;
@@ -428,6 +435,8 @@ export function ModuleStop({
   href: string;
   leading: ReactNode;
   connector?: ModuleStopConnector | null;
+  /** Which attempt the student is on. 1 shows no badge. */
+  attempt?: number;
 }) {
   const locked = state.kind === "later" && state.locked;
   const current = state.kind === "open" && state.current;
@@ -446,6 +455,9 @@ export function ModuleStop({
           }`}
           transitionTypes={drillForward}
         >
+          {attempt > 1 ? (
+            <ModuleAttemptBadge attempt={attempt} hint={copy.moduleAttemptHint} />
+          ) : null}
           {leading}
           <span
             className={`my-1.5 block w-full text-xs font-medium leading-4 sm:text-sm sm:leading-5 ${

@@ -30,6 +30,7 @@ type ProgressState = {
   firstClean: ReadonlyMap<string, boolean>;
   passingCode: ReadonlyMap<string, string>;
   passed: ReadonlySet<string>;
+  moduleAttempts: ReadonlyMap<string, number>;
   pinnedCardId: string | null;
 };
 
@@ -68,6 +69,7 @@ function stateFromSaved(saved: SavedProgress): ProgressState {
     firstClean,
     passingCode,
     passed,
+    moduleAttempts: new Map(saved.moduleAttempts.map((item) => [item.moduleId, item.attempt])),
     pinnedCardId: null,
   };
 }
@@ -113,6 +115,8 @@ export function StudyProgressProvider({
       const result = await saveModuleSettle(cardId);
       if (result.outcome !== "ok") return result;
       const score = result.settle.score;
+      const attempt = result.settle.attempt;
+      const moduleId = module.id;
       if (result.settle.wiped) {
         const cardIds = module.topics.flatMap((topic) => topic.cards.map((card) => card.id));
         clearModuleEditorDrafts(cardIds);
@@ -126,14 +130,16 @@ export function StudyProgressProvider({
             [...current.passingCode].filter(([id]) => !dropped.has(id)),
           ),
           passed: new Set([...current.passed].filter((id) => !dropped.has(id))),
+          moduleAttempts: new Map(current.moduleAttempts).set(moduleId, attempt),
           pinnedCardId: cardId,
         }));
       } else {
         setState((current) => {
-          if (current.finished.has(cardId)) return current;
+          const moduleAttempts = new Map(current.moduleAttempts).set(moduleId, attempt);
+          if (current.finished.has(cardId)) return { ...current, moduleAttempts };
           const finished = new Set(current.finished);
           finished.add(cardId);
-          return { ...current, finished };
+          return { ...current, finished, moduleAttempts };
         });
       }
       return { outcome: "ok", score };
@@ -205,4 +211,9 @@ export function usePassingCode(cardId: string) {
 
 export function useExercisePassed(cardId: string) {
   return useProgressState().passed.has(cardId);
+}
+
+/** Which attempt of the module the student is on. A module with no entry is attempt 1. */
+export function useModuleAttempt(moduleId: string) {
+  return useProgressState().moduleAttempts.get(moduleId) ?? 1;
 }
