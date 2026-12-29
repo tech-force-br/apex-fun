@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { isVariablesTopicId, type VariablesTopicId } from "@/lib/curriculum";
 
 function Frame({
   children,
@@ -146,26 +145,54 @@ function FolderGlyph() {
   );
 }
 
-const topicPictures: Record<VariablesTopicId, Picture> = {
-  "what-a-variable-is": variableBox,
-  "naming-rules": { kind: "literal", text: "Aa", size: 15, family: "sans" },
-  declaring: { kind: "literal", text: "x;", size: 12, family: "mono" },
-  assigning: { kind: "draw", Draw: AssigningGlyph },
-  "system-debug": { kind: "draw", Draw: DebugGlyph },
-  integer: { kind: "literal", text: "123", size: 11, family: "mono" },
-  string: { kind: "literal", text: "'a'", size: 12, family: "mono" },
-  boolean: { kind: "draw", Draw: BooleanGlyph },
-  decimal: { kind: "literal", text: "1.5", size: 12, family: "mono" },
-  date: { kind: "draw", Draw: DateGlyph },
-  concatenation: { kind: "draw", Draw: ConcatenationGlyph },
-  "mixed-review": { kind: "literal", text: "1+a", size: 10, family: "mono" },
+/**
+ * The Variables topic English names that carry their own mark, in seed order.
+ * Each must match a seeded `topics.name_en`. Renaming a topic in admin drops it
+ * back to the folder, so the record below is typed against this list: a name
+ * that is missing, or a key that is not in this list, fails at compile time.
+ */
+const topicMarkNames = [
+  "What a variable is",
+  "Naming rules",
+  "Declaring",
+  "Assigning",
+  "System.debug",
+  "Integer",
+  "String",
+  "Boolean",
+  "Decimal",
+  "Date",
+  "Concatenation",
+  "Mixed review",
+] as const;
+
+type TopicMark = (typeof topicMarkNames)[number];
+
+const topicPictures: Record<TopicMark, Picture> = {
+  "What a variable is": variableBox,
+  "Naming rules": { kind: "literal", text: "Aa", size: 15, family: "sans" },
+  Declaring: { kind: "literal", text: "x;", size: 12, family: "mono" },
+  Assigning: { kind: "draw", Draw: AssigningGlyph },
+  "System.debug": { kind: "draw", Draw: DebugGlyph },
+  Integer: { kind: "literal", text: "123", size: 11, family: "mono" },
+  String: { kind: "literal", text: "'a'", size: 12, family: "mono" },
+  Boolean: { kind: "draw", Draw: BooleanGlyph },
+  Decimal: { kind: "literal", text: "1.5", size: 12, family: "mono" },
+  Date: { kind: "draw", Draw: DateGlyph },
+  Concatenation: { kind: "draw", Draw: ConcatenationGlyph },
+  "Mixed review": { kind: "literal", text: "1+a", size: 10, family: "mono" },
 };
+
+/** True when `mark` is one of the names with its own topic picture. */
+function isTopicMark(mark: string): mark is TopicMark {
+  return (topicMarkNames as readonly string[]).includes(mark);
+}
 
 const folderPicture: DrawPicture = { kind: "draw", Draw: FolderGlyph };
 
-/** Topic row mark. Unknown topics, including ones created in admin, use a folder. */
+/** Topic row mark, chosen by the topic's English name. Unknown topics, including ones created in admin, use a folder. */
 export function StudyGlyph({ mark }: { mark: string }) {
-  const picture = isVariablesTopicId(mark) ? topicPictures[mark] : folderPicture;
+  const picture = isTopicMark(mark) ? topicPictures[mark] : folderPicture;
   return <PictureView picture={picture} />;
 }
 
@@ -289,24 +316,53 @@ function BookIcon() {
   );
 }
 
-const modulePictures: Record<string, Picture> = {
-  variables: variableBox,
-  operators: { kind: "draw", Draw: OperatorsIcon },
-  "if-and-else": { kind: "draw", Draw: IfAndElseIcon },
-  lists: { kind: "draw", Draw: ListsIcon },
-  sets: { kind: "draw", Draw: SetsIcon },
-  loops: { kind: "draw", Draw: LoopsIcon },
-  sobjects: { kind: "draw", Draw: SObjectsIcon },
-  maps: { kind: "draw", Draw: MapsIcon },
-  soql: { kind: "draw", Draw: SoqlIcon },
-  dml: { kind: "draw", Draw: DmlIcon },
-  methods: { kind: "draw", Draw: MethodsIcon },
-  classes: { kind: "draw", Draw: ClassesIcon },
+/**
+ * The module English names that carry their own picture, in seed order.
+ * Each must match a seeded `modules.name_en`. Renaming a module in admin drops
+ * it back to the book, so the record below is typed against this list: a name
+ * that is missing, or a key that is not in this list, fails at compile time.
+ */
+const moduleMarkNames = [
+  "Variables",
+  "Operators",
+  "If and else",
+  "Lists",
+  "Sets",
+  "Loops",
+  "sObjects",
+  "Maps",
+  "SOQL",
+  "DML",
+  "Methods",
+  "Classes",
+] as const;
+
+type ModuleMark = (typeof moduleMarkNames)[number];
+
+const modulePictures: Record<ModuleMark, Picture> = {
+  Variables: variableBox,
+  Operators: { kind: "draw", Draw: OperatorsIcon },
+  "If and else": { kind: "draw", Draw: IfAndElseIcon },
+  Lists: { kind: "draw", Draw: ListsIcon },
+  Sets: { kind: "draw", Draw: SetsIcon },
+  Loops: { kind: "draw", Draw: LoopsIcon },
+  sObjects: { kind: "draw", Draw: SObjectsIcon },
+  Maps: { kind: "draw", Draw: MapsIcon },
+  SOQL: { kind: "draw", Draw: SoqlIcon },
+  DML: { kind: "draw", Draw: DmlIcon },
+  Methods: { kind: "draw", Draw: MethodsIcon },
+  Classes: { kind: "draw", Draw: ClassesIcon },
 };
+
+/** True when `moduleName` is one of the names with its own module picture. */
+function isModuleMark(moduleName: string): moduleName is ModuleMark {
+  return (moduleMarkNames as readonly string[]).includes(moduleName);
+}
 
 const bookPicture: DrawPicture = { kind: "draw", Draw: BookIcon };
 
-/** Subject mark for a module stop. Unknown modules use a book. */
-export function ModuleIcon({ moduleId }: { moduleId: string }) {
-  return <PictureView picture={modulePictures[moduleId] ?? bookPicture} />;
+/** Subject mark for a module stop, chosen by the module's English name. Unknown modules use a book. */
+export function ModuleIcon({ moduleName }: { moduleName: string }) {
+  const picture = isModuleMark(moduleName) ? modulePictures[moduleName] : bookPicture;
+  return <PictureView picture={picture} />;
 }

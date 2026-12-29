@@ -71,7 +71,7 @@ export function StudyModuleView({ modules }: { modules: CurriculumModule[] }) {
             <li key={topic.id}>
               <TopicPathRow
                 connectBelow={topicIndex < selected.topics.length - 1}
-                mark={topic.id}
+                markName={topic.names.en}
                 name={topic.names[locale]}
                 meta={meta}
                 state={topicRowState(lock, topic, finished)}

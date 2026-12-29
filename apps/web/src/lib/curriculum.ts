@@ -65,27 +65,6 @@ export type CurriculumModule = {
   topics: Topic[];
 };
 
-export const variablesTopicIds = [
-  "what-a-variable-is",
-  "naming-rules",
-  "declaring",
-  "assigning",
-  "system-debug",
-  "integer",
-  "string",
-  "boolean",
-  "decimal",
-  "date",
-  "concatenation",
-  "mixed-review",
-] as const;
-
-export type VariablesTopicId = (typeof variablesTopicIds)[number];
-
-export function isVariablesTopicId(id: string): id is VariablesTopicId {
-  return (variablesTopicIds as readonly string[]).includes(id);
-}
-
 export const emptyLocalizedText: LocalizedText = { en: "", "pt-BR": "" };
 
 export function getModule(id: string, modules: CurriculumModule[]) {

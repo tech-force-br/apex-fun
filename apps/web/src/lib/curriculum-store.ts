@@ -140,23 +140,6 @@ function trimRichText(value: LocalizedText): LocalizedText {
   };
 }
 
-function slugify(value: string) {
-  const slug = value
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  return slug || "item";
-}
-
-function uniqueId(used: string[], base: string) {
-  if (!used.includes(base)) return base;
-  let n = 2;
-  while (used.includes(`${base}-${n}`)) n += 1;
-  return `${base}-${n}`;
-}
-
 export function moveById<T extends { id: string }>(
   list: T[],
   id: string,
@@ -321,10 +304,7 @@ export function createModule(draft: ModuleDraft): StoreResult {
   const issues = validateNames(draft.names);
   if (issues.length > 0) return { ok: false, issues };
   const next = cloneCurriculum();
-  const id = uniqueId(
-    next.map((item) => item.id),
-    slugify(draft.names.en),
-  );
+  const id = crypto.randomUUID();
   next.push({
     id,
     names: trimText(draft.names),
@@ -359,10 +339,7 @@ export function createTopic(moduleId: string, draft: TopicDraft): StoreResult {
   if (issues.length > 0) return { ok: false, issues };
   let id = "";
   const found = withModule(moduleId, (selected) => {
-    id = uniqueId(
-      selected.topics.map((item) => item.id),
-      slugify(draft.names.en),
-    );
+    id = crypto.randomUUID();
     selected.topics.push({
       id,
       names: trimText(draft.names),

@@ -103,7 +103,7 @@ function ModuleStopItem({
       href={`/study/${item.id}`}
       connector={cell.connector}
       attempt={attempt}
-      leading={<ModuleGlyph moduleId={item.id} state={state} />}
+      leading={<ModuleGlyph moduleName={item.names.en} state={state} />}
     />
   );
 }

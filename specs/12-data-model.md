@@ -46,7 +46,7 @@ Row level security is on.
 
 ## Content (owner-edited)
 
-Curriculum is shared. These tables have no `environment` column. Ids are text, the same kind of id the app already uses (`variables`, a topic slug, or a new uuid). A shared compile-fail test id is a new uuid, created by the app when the owner adds a test, so the builder has no id field. `sort_order` starts at 0. Ties break by id. Deleting a module deletes its topics, cards, and checks. A card’s type does not change. A theory row can exist only on a theory card. An exercise row can exist only on an exercise card.
+Curriculum is shared. These tables have no `environment` column. Every content id is a uuid (a `text` column that holds a uuid string). Outsiders never type an id, so the builder has no id field: the app creates a new uuid (`crypto.randomUUID()`) for a module, a topic, a card, a hidden test, a value replacement, and a shared compile-fail test when the owner adds it. The built-in curriculum was migrated to uuids from its old slug ids on 2026-12-29, so no slug id remains. A row's id is not its title and does not change when its name changes. A module's or topic's picture is chosen by its English name, not its id (see [10-visual-design.md](10-visual-design.md)). `sort_order` starts at 0. Ties break by id. Deleting a module deletes its topics, cards, and checks. A card’s type does not change. A theory row can exist only on a theory card. An exercise row can exist only on an exercise card.
 
 Rich text is the HTML the editor already stores, including an inline image.
 
@@ -63,6 +63,10 @@ Rich text is the HTML the editor already stores, including an inline image.
 
 Required text is non-blank in the database: names, theory bodies, exercise prompts, check Apex, student messages, and compile-fail match text. `sample_apex` and `preview_code` may be empty. “At least one hidden test” stays a builder rule. The builder still blocks an unfinished save.
 
+### Id migration to uuid (2026-12-29)
+
+Migration `20261229210000_content_ids_uuid` rewrites every content id from the old slug to a uuid, in one transaction, so no slug id remains. It remaps each table's id and every foreign key that points at it: `topics.module_id`, `cards.topic_id`, `theory_cards.card_id`, `exercises.card_id`, `hidden_tests.exercise_id`, `value_replacements.hidden_test_id`, and the account rows `progress.card_id`, `topic_progress.topic_id`, and `module_progress.module_id`. Every content foreign key is `on update cascade`, so updating a table's own id carries its dependents with it; the migration disables the identity guards on `progress`, `topic_progress`, and `module_progress` for the remap and re-enables them after, because a cascade key change would otherwise trip them. The `compile_fail_tests` rows already carried uuids and are left as they are. The mapping is a temp table built from the current ids with `gen_random_uuid()`, so each old id maps to exactly one new uuid. The result is that a student's saved progress follows its card and topic to the new id instead of being orphaned. After this migration the app never reads or writes a slug id.
+
 ### Content access
 
 Row level security is on. `anon` has no grants. Writes use `private.is_admin()`. The owner’s student-view switch is still UI state, so that account can still read checks through the API.
@@ -73,7 +77,7 @@ Row level security is on. `anon` has no grants. Writes use `private.is_admin()`.
 - The owner can create, read, update, and delete every content row.
 - The browser does not load checks. The study map and the card pages do not receive them. The scoring server action reads them with the service-role key when it scores a run.
 
-The create migration starts these tables empty. Migration `20261201164049_seed_curriculum` loads the curriculum that was in the repo at the time. The app no longer keeps a TypeScript copy. The study map, the module and card pages, and the student scoring action read these tables. Those pages load modules, topics, cards, theory bodies, exercise prompts, and theory samples with the signed-in session. The scoring action reads `hidden_tests`, `value_replacements`, and `compile_fail_tests` with the service-role key. The admin builder loads the same rows, including checks, for an owner. On 2026-12-29 the builder save writes those rows back to Supabase through one owner-only server action (owner is `private.is_admin()`), so content lives in Supabase as the single source. Account progress is the `progress` table below.
+The create migration starts these tables empty. Migration `20261201164049_seed_curriculum` loads the curriculum that was in the repo at the time. The app no longer keeps a TypeScript copy. Migration `20261229210000_content_ids_uuid` then rewrites every content id from its old slug to a uuid (see below). The study map, the module and card pages, and the student scoring action read these tables. Those pages load modules, topics, cards, theory bodies, exercise prompts, and theory samples with the signed-in session. The scoring action reads `hidden_tests`, `value_replacements`, and `compile_fail_tests` with the service-role key. The admin builder loads the same rows, including checks, for an owner. On 2026-12-29 the builder save writes those rows back to Supabase through one owner-only server action (owner is `private.is_admin()`), so content lives in Supabase as the single source. Account progress is the `progress` table below.
 
 ## Progress
 

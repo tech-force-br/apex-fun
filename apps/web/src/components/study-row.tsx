@@ -42,24 +42,24 @@ function folderTone(kind: TopicRowState["kind"]) {
   }
 }
 
-function FolderIcon({ mark, kind }: { mark: string; kind: TopicRowState["kind"] }) {
+function FolderIcon({ markName, kind }: { markName: string; kind: TopicRowState["kind"] }) {
   return (
     <span
       className={`relative flex h-10 w-10 shrink-0 cursor-default select-none items-center justify-center rounded-md [&_svg]:pointer-events-none ${folderTone(kind)} ${
         kind === "current" ? "study-current-shadow" : ""
       }`}
     >
-      <StudyGlyph mark={mark} />
+      <StudyGlyph mark={markName} />
     </span>
   );
 }
 
 /** Subject glyph for one module. The stop supplies the card surface. */
 export function ModuleGlyph({
-  moduleId,
+  moduleName,
   state,
 }: {
-  moduleId: string;
+  moduleName: string;
   state: ModuleStopState;
 }) {
   const locked = state.kind === "later" && state.locked;
@@ -71,7 +71,7 @@ export function ModuleGlyph({
         : "text-accent-deep";
   return (
     <span className={`relative flex h-10 w-10 shrink-0 items-center justify-center ${tone}`}>
-      <ModuleIcon moduleId={moduleId} />
+      <ModuleIcon moduleName={moduleName} />
     </span>
   );
 }
@@ -247,7 +247,8 @@ function topicStatusLabel(state: TopicRowState, copy: TopicStatusCopy) {
 type StudyEntryProps = {
   name: string;
   meta?: string;
-  mark: string;
+  /** Topic English name. Chooses the row glyph. */
+  markName: string;
   state: TopicRowState;
   accessibleLabel: string;
   copy: TopicStatusCopy;
@@ -278,7 +279,7 @@ function pathSurface(kind: TopicRowState["kind"]) {
 export function TopicPathRow({
   name,
   meta,
-  mark,
+  markName,
   state,
   accessibleLabel,
   copy,
@@ -302,7 +303,7 @@ export function TopicPathRow({
         }`}
       >
         <span className="flex w-12 shrink-0 justify-center">
-          <FolderIcon mark={mark} kind={state.kind} />
+          <FolderIcon markName={markName} kind={state.kind} />
         </span>
         <StudyAction
           locked={locked}
