@@ -31,4 +31,26 @@ npm run dev          # Next.js at http://localhost:3000
 npm run dev:runner   # runner at http://127.0.0.1:8787
 npm run build
 ```
+
+## Test accounts (local)
+
+Two accounts exist to sign in to the running app. The real values live in
+`apps/web/.env.local` (the same names are blank in `.env.example`). Do not paste
+the values into this file or any committed file.
+
+| Role | Env vars | Profile |
+|---|---|---|
+| Student | `TEST_STUDENT_EMAIL`, `TEST_STUDENT_PASSWORD` | `profiles.is_admin = false` |
+| Owner (admin) | `TEST_ADMIN_EMAIL`, `TEST_ADMIN_PASSWORD` | `profiles.is_admin = true` |
+
+Sign in at `/` with email and password (see [12-data-model.md](specs/12-data-model.md)).
+The study map is `/study`; admin is `/admin`. Both accounts carry
+`environment = local`, so local dashboards show only `local` accounts. A
+confirmed account signs in with no 6-digit code step. The owner is not held to
+the study locks; a student account follows them (see
+[04-progress-and-scoring.md](specs/04-progress-and-scoring.md)).
+
+When a check needs seeded progress (for example a `module_progress` attempt),
+write it in SQL, verify, then delete it so the accounts are left clean.
+
 Send an alert notifying me when you are done if vscode is in the background.
