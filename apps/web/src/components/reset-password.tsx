@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { PageSpinner } from "@/components/check-result";
 import { LanguageToggle } from "@/components/language-toggle";
 import { useMockAuth } from "@/components/mock-auth-provider";
 import { PasswordField } from "@/components/password-field";
@@ -206,7 +207,12 @@ export function ResetPassword() {
           <h1 className="text-2xl font-bold tracking-tight text-ink">{copy.resetTitle}</h1>
 
           {phase === "checking" ? (
-            <p className="mt-6 text-sm text-muted">{chrome.loading}</p>
+            <div className="mt-6 flex justify-center">
+              <PageSpinner />
+              <span className="sr-only" role="status">
+                {chrome.loading}
+              </span>
+            </div>
           ) : null}
 
           {phase === "expired" ? (

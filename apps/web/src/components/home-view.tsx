@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { AuthCard } from "@/components/auth-card";
+import { PageSpinner } from "@/components/check-result";
 import { LanguageToggle } from "@/components/language-toggle";
 import { PageScroll } from "@/components/site-footer";
 import { useLocale } from "@/components/locale-provider";
@@ -27,7 +28,10 @@ export function HomeView() {
         className="relative flex flex-1 items-center justify-center px-6 py-12"
         aria-busy="true"
       >
-        <p className="text-sm text-muted">{chrome.loading}</p>
+        <PageSpinner />
+        <span className="sr-only" role="status">
+          {chrome.loading}
+        </span>
       </main>
     );
   }

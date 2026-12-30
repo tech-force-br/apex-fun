@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale } from "@/components/locale-provider";
+import { PageSpinner } from "@/components/check-result";
 import { useUnlockAll } from "@/lib/student-view";
 import { getCard, getModule, getTopic, type CurriculumModule } from "@/lib/curriculum";
 import { chromeCopy } from "@/lib/locale";
@@ -27,7 +28,10 @@ export function StudyPending() {
       className="relative flex flex-1 items-center justify-center px-6 py-12"
       aria-busy="true"
     >
-      <p className="text-sm text-muted">{chromeCopy[locale].loading}</p>
+      <PageSpinner />
+      <span className="sr-only" role="status">
+        {chromeCopy[locale].loading}
+      </span>
     </main>
   );
 }

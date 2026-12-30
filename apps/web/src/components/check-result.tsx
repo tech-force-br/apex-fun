@@ -9,6 +9,16 @@ export function RunSpinner() {
   );
 }
 
+/** Full-page loading spinner. Bigger than the inline button spinner. */
+export function PageSpinner() {
+  return (
+    <span
+      className="inline-block h-12 w-12 shrink-0 animate-spin rounded-full border-4 border-accent border-r-transparent"
+      aria-hidden="true"
+    />
+  );
+}
+
 /** Keeps the label width and shows a spinner in its place. */
 export function ButtonLabel({
   pending,

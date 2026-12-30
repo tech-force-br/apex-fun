@@ -2,6 +2,7 @@
 
 import { useEffect, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { PageSpinner } from "@/components/check-result";
 import { PageScroll } from "@/components/site-footer";
 import { StudyHeader } from "@/components/study-header";
 import { useLocale } from "@/components/locale-provider";
@@ -20,14 +21,18 @@ export function SignedInFrame({ children }: { children: ReactNode }) {
 
   if (!ready || !session) {
     return (
-      <PageScroll>
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <StudyHeader />
         <main
-          className="relative flex min-h-full items-center justify-center px-6 py-12"
+          className="relative flex items-center justify-center px-6 py-12 md:h-[calc(100dvh-var(--study-header-height))] md:min-h-0 md:flex-1"
           aria-busy="true"
         >
-          <p className="text-sm text-muted">{chromeCopy[locale].loading}</p>
+          <PageSpinner />
+          <span className="sr-only" role="status">
+            {chromeCopy[locale].loading}
+          </span>
         </main>
-      </PageScroll>
+      </div>
     );
   }
 
