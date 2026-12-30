@@ -20,6 +20,16 @@ export type StudyGate = StudyTarget & {
   unlockAll: boolean;
 };
 
+/**
+ * Full-page spinner for a genuine study wait: the refresh/session restore in
+ * `SignedInFrame`, and the rare case a study gate has not resolved a step yet.
+ *
+ * Do not add an `app/study/loading.tsx` that renders this. A route `loading.tsx`
+ * wraps every nested `/study` segment, so a client navigation whose target
+ * segment is not prefetched (for example map → module → map → module) flashes
+ * this full-page spinner. On a click the only spinner is the small one on the
+ * module or topic card. `SignedInFrame` already covers the refresh case.
+ */
 export function StudyPending() {
   const { locale } = useLocale();
 

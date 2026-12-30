@@ -7,6 +7,10 @@ import { RichTextView } from "@/components/rich-text-view";
 import { CodeEditor } from "@/components/code-editor";
 import { TopicCardPane } from "@/components/study-card-pane";
 import { StudyPending, StudyCurriculumError, useStudyGate } from "@/components/study-gate";
+import {
+  StudyCardBodySkeleton,
+  TopicCardPaneSkeleton,
+} from "@/components/study-skeleton";
 import { useCardAdvance } from "@/components/study-card-advance";
 import {
   StudyCardColumn,
@@ -14,7 +18,7 @@ import {
 } from "@/components/study-theory-view";
 import { useLocale } from "@/components/locale-provider";
 import { useMockAuth } from "@/components/mock-auth-provider";
-import type { CurriculumModule, ExerciseCard, Topic } from "@/lib/curriculum";
+import { lastCardFinished, type CurriculumModule, type ExerciseCard, type Topic } from "@/lib/curriculum";
 import { useTopicBodies } from "@/lib/study-curriculum";
 import { validateExercise } from "@/lib/exercise-check-action";
 import { syncSessionCookie } from "@/lib/mock-auth";
@@ -60,12 +64,29 @@ export function StudyCardView({ modules }: { modules: CurriculumModule[] }) {
     return <StudyCurriculumError />;
   }
 
-  if (bodiesStatus === "loading") {
-    return <StudyPending />;
+  // A card address the gate has not opened yet. A redirect (a missing or locked
+  // step) is on its way via useStudyGate's router.replace, so do not paint the
+  // full-page spinner for it: a click must not flash one. See StudyPending.
+  if (gate.status !== "ready" || gate.depth !== "card") {
+    return gate.status === "redirect" ? null : <StudyPending />;
   }
 
-  if (gate.status !== "ready" || gate.depth !== "card") {
-    return <StudyPending />;
+  // The topic is open and the gate resolved the card from structure and
+  // progress, so the card frame (back link, progress bar, list pane, lesson
+  // area) renders from structure alone while the topic's bodies land. The
+  // lesson body fills in when they arrive. This is a card click, not a page
+  // load, so the only spinner is the one on the module or topic card that was
+  // clicked. See specs/05-cards-and-navigation.md.
+  if (bodiesStatus === "loading") {
+    return (
+      <StudyCardFrame
+        selected={gate.selected}
+        topic={gate.topic}
+        cardId={gate.card.id}
+        cardIndex={gate.cardIndex}
+        finished={gate.finished}
+      />
+    );
   }
 
   const lesson =
@@ -101,6 +122,51 @@ export function StudyCardView({ modules }: { modules: CurriculumModule[] }) {
         activeCardId={gate.card.id}
       />
       {lesson}
+    </div>
+  );
+}
+
+/**
+ * The card page before its topic's bodies land. It renders the same frame as a
+ * loaded card from structure alone: the back link, the topic progress bar, the
+ * card list pane, and the lesson area. While the bodies load, the card panel and
+ * the selected card body hold pulsing placeholder blocks, so the content
+ * containers show a LinkedIn-style pulse instead of empty space. No full-page
+ * spinner, so a card click only shows the small spinner on the row that was
+ * clicked. See specs/05-cards-and-navigation.md.
+ */
+function StudyCardFrame({
+  selected,
+  topic,
+  cardId,
+  cardIndex,
+  finished,
+}: {
+  selected: CurriculumModule;
+  topic: Topic;
+  cardId: string;
+  cardIndex: number;
+  finished: ReadonlySet<string>;
+}) {
+  const { locale } = useLocale();
+  const copy = studyCopy[locale];
+
+  return (
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 py-8 md:h-[calc(100dvh-var(--study-header-height))] md:min-h-0 md:flex-row md:overflow-hidden">
+      <TopicCardPaneSkeleton />
+      <StudyCardColumn
+        backHref={`/study/${selected.id}`}
+        backLabel={selected.names[locale]}
+        topicId={topic.id}
+        cardId={cardId}
+        cardIndex={cardIndex}
+        cardCount={topic.cards.length}
+        progressLabel={copy.topicProgress}
+        lastFinished={lastCardFinished(topic, finished)}
+        advance={undefined}
+      >
+        <StudyCardBodySkeleton />
+      </StudyCardColumn>
     </div>
   );
 }
