@@ -6,7 +6,7 @@ import { ButtonLabel, CheckResult } from "@/components/check-result";
 import { RichTextView } from "@/components/rich-text-view";
 import { CodeEditor } from "@/components/code-editor";
 import { TopicCardPane } from "@/components/study-card-pane";
-import { StudyPending, useStudyGate } from "@/components/study-gate";
+import { StudyPending, StudyCurriculumError, useStudyGate } from "@/components/study-gate";
 import { useCardAdvance } from "@/components/study-card-advance";
 import {
   StudyCardColumn,
@@ -15,6 +15,7 @@ import {
 import { useLocale } from "@/components/locale-provider";
 import { useMockAuth } from "@/components/mock-auth-provider";
 import type { CurriculumModule, ExerciseCard, Topic } from "@/lib/curriculum";
+import { useTopicBodies } from "@/lib/study-curriculum";
 import { validateExercise } from "@/lib/exercise-check-action";
 import { syncSessionCookie } from "@/lib/mock-auth";
 import { useUnlockAll } from "@/lib/student-view";
@@ -45,11 +46,23 @@ export function StudyCardView({ modules }: { modules: CurriculumModule[] }) {
     topicId: string;
     cardId: string;
   }>();
+  // Loads this topic's bodies once and holds them while the student stays in the
+  // topic. A card change in the same topic reuses them; the route drives which
+  // card is shown. Called before the gate so the hook order is stable.
+  const bodiesStatus = useTopicBodies(params.topicId, params.cardId);
   const gate = useStudyGate(modules, {
     moduleId: params.moduleId,
     topicId: params.topicId,
     cardId: params.cardId,
   });
+
+  if (bodiesStatus === "error") {
+    return <StudyCurriculumError />;
+  }
+
+  if (bodiesStatus === "loading") {
+    return <StudyPending />;
+  }
 
   if (gate.status !== "ready" || gate.depth !== "card") {
     return <StudyPending />;
